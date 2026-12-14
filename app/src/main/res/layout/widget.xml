@@ -60,4 +60,14 @@
         android:maxLines="2"
         android:textColor="#C9D0E6"
         android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/hw"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="#FFD23F"
+        android:textSize="13sp"
+        android:visibility="gone" />
 </LinearLayout>
