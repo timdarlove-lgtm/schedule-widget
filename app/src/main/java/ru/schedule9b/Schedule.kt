@@ -31,7 +31,8 @@ object Schedule {
         val next: String,
         val countdownTo: LocalDateTime?,
         val changeAt: LocalDateTime,
-        val cur: Int = -1
+        val cur: Int = -1,
+        val subj: String = ""
     )
 
     private fun first(d: Int): String {
@@ -39,6 +40,8 @@ object Schedule {
         val i = l.indexOfFirst { it.isNotEmpty() }
         return "${short[d]}, ${i + 1} урок — ${l[i]}, ${hm(slots[i].first)}"
     }
+
+    private fun firstSubj(d: Int) = days[d]!!.first { it.isNotEmpty() }
 
     private fun nextNonEmpty(l: List<String>, from: Int): Int {
         for (j in from until l.size) if (l[j].isNotEmpty()) return j
@@ -55,7 +58,7 @@ object Schedule {
             return State(
                 if (dow == 6) "Суббота" else "Воскресенье",
                 if (dow == 6) "Казарла 😄" else "Выходной",
-                "Дальше: " + first(1), null, midnight
+                "Дальше: " + first(1), null, midnight, subj = firstSubj(1)
             )
         }
         val l = days[dow]!!
@@ -65,12 +68,12 @@ object Schedule {
         if (sec < slots[0].first * 60) {
             return State(
                 "До начала уроков", "1 урок — ${l[0]}",
-                "Начало в ${hm(slots[0].first)}", at(slots[0].first), at(slots[0].first)
+                "Начало в ${hm(slots[0].first)}", at(slots[0].first), at(slots[0].first), subj = l[0]
             )
         }
         if (sec >= slots[last].second * 60) {
             val nd = if (dow >= 5) 1 else dow + 1
-            return State("Сегодня всё", "Уроки закончились 🎉", "Дальше: " + first(nd), null, midnight)
+            return State("Сегодня всё", "Уроки закончились 🎉", "Дальше: " + first(nd), null, midnight, subj = firstSubj(nd))
         }
         for (i in 0..last) {
             val (s, e) = slots[i]
@@ -78,14 +81,14 @@ object Schedule {
                 val nx = nextNonEmpty(l, i + 1)
                 val nextText = if (nx >= 0) "Дальше: ${nx + 1} урок — ${l[nx]}, ${hm(slots[nx].first)}" else ""
                 return if (l[i].isNotEmpty())
-                    State("${i + 1} урок · ${hm(s)}–${hm(e)}", l[i], nextText, at(e), at(e), i)
+                    State("${i + 1} урок · ${hm(s)}–${hm(e)}", l[i], nextText, at(e), at(e), i, l[i])
                 else
                     State("Окно · ${hm(s)}–${hm(e)}", "Окно", nextText, at(e), at(e), i)
             }
             if (sec < s * 60) {
                 val title = if (l[i].isNotEmpty()) "Скоро ${i + 1} урок" else "Скоро окно"
                 val nx = nextNonEmpty(l, i)
-                return State("Перемена", title, "${l[nx]}, ${hm(slots[nx].first)}", at(s), at(s))
+                return State("Перемена", title, "${l[nx]}, ${hm(slots[nx].first)}", at(s), at(s), subj = l[nx])
             }
         }
         return State("Сегодня всё", "Уроки закончились 🎉", "", null, midnight)

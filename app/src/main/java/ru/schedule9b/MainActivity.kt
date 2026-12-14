@@ -1,6 +1,11 @@
 package ru.schedule9b
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -79,6 +84,12 @@ class MainActivity : Activity() {
         head.addView(mid)
         head.addView(nextV)
         col.addView(head)
+        col.addView(tv("⚙ Настройки", 15f, SOFT, true).apply {
+            gravity = Gravity.CENTER
+            background = shape(CHIP, 12)
+            setPadding(0, dp(12), 0, dp(12))
+            setOnClickListener { settings() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(12) })
 
         chips = LinearLayout(this).apply { setPadding(0, dp(16), 0, dp(12)) }
         col.addView(chips)
@@ -134,6 +145,51 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun changed() {
+        drawnKey = ""
+        update()
+        ScheduleWidget.refresh(this)
+    }
+
+    private fun settings() {
+        val p = Prefs(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        fun check(label: String, on: Boolean, save: (Boolean) -> Unit) = box.addView(CheckBox(this).apply {
+            text = label
+            isChecked = on
+            setOnCheckedChangeListener { _, v -> save(v); changed() }
+        })
+        fun choice(label: String, items: List<String>, sel: Int, save: (Int) -> Unit) {
+            box.addView(tv(label, 14f, MUTED, true).apply { setPadding(0, dp(12), 0, 0) })
+            val g = RadioGroup(this)
+            items.forEachIndexed { i, s ->
+                g.addView(RadioButton(this).apply { text = s; id = i + 1 })
+            }
+            g.check(sel + 1)
+            g.setOnCheckedChangeListener { _, id -> save(id - 1); changed() }
+            box.addView(g)
+        }
+        check("Записывать ДЗ (нажми на урок)", p.writeHw) { p.writeHw = it }
+        check("Показывать ДЗ в виджете", p.showHw) { p.showHw = it }
+        choice("Цвет виджета", listOf("Синий", "Чёрный", "Фиолетовый", "Зелёный"), p.color) { p.color = it }
+        choice("Размер текста", listOf("Мелкий", "Обычный", "Крупный"), p.size) { p.size = it }
+        AlertDialog.Builder(this).setTitle("Настройки")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Готово", null).show()
+    }
+
+    private fun editHw(subject: String) {
+        val p = Prefs(this)
+        val input = EditText(this).apply { setText(p.hw(subject)) }
+        AlertDialog.Builder(this).setTitle("ДЗ: $subject").setView(input)
+            .setPositiveButton("Сохранить") { _, _ -> p.setHw(subject, input.text.toString()); changed() }
+            .setNeutralButton("Удалить") { _, _ -> p.setHw(subject, ""); changed() }
+            .setNegativeButton("Отмена", null).show()
+    }
+
     private fun update() {
         val now = LocalDateTime.now()
         val st = Schedule.compute(now)
@@ -178,8 +234,15 @@ class MainActivity : Activity() {
             }
             row.addView(tv("${i + 1}", 14f, if (current) CARD else MUTED, true),
                 LinearLayout.LayoutParams(dp(28), WRAP))
-            row.addView(tv(if (l[i].isEmpty()) "окно" else l[i], 16f, fg, true),
-                LinearLayout.LayoutParams(0, WRAP, 1f))
+            val prefs = Prefs(this)
+            val name = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            name.addView(tv(if (l[i].isEmpty()) "окно" else l[i], 16f, fg, true))
+            if (prefs.writeHw && l[i].isNotEmpty()) {
+                val hw = prefs.hw(l[i])
+                if (hw.isNotEmpty()) name.addView(tv("ДЗ: $hw", 13f, if (current) CARD else SOFT))
+                row.setOnClickListener { editHw(l[i]) }
+            }
+            row.addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
             row.addView(tv("${Schedule.hm(s)}–${Schedule.hm(e)}", 13f, if (current) CARD else MUTED))
             listBox.addView(row)
         }
