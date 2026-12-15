@@ -14,13 +14,27 @@ object Schedule {
     )
 
     // 1 = понедельник ... 5 = пятница. Пустая строка = окно.
-    val days = mapOf(
+    private val defaults = mapOf(
         1 to listOf("Разговор о важном / БДК", "Русский язык", "Физика", "ОБЗР", "Математика", "Литература", "Физ-ра", "Вел. дост. Куб", "Ком. мир"),
         2 to listOf("Английский язык", "Химия", "Литература", "Математика", "История", "Математика", "География", "", "ТКК"),
         3 to listOf("Математика", "Биология", "Информатика", "Физика", "Обществознание", "Английский язык", "Проектная", "История и сов."),
         4 to listOf("Русский язык", "Биология", "Литература", "Химия", "История", "Математика", "Физ-ра", "Россия — мои горизонты"),
         5 to listOf("Труды", "География", "Физика", "Русский язык", "Английский язык", "Математика", "Физ-ра", "Практикум по геометрии")
     )
+
+    var days: Map<Int, List<String>> = defaults
+        private set
+
+    fun load(context: android.content.Context) {
+        val p = context.getSharedPreferences("schedule", android.content.Context.MODE_PRIVATE)
+        days = defaults.mapValues { (d, list) -> p.getString("day$d", null)?.split("\n") ?: list }
+    }
+
+    fun save(context: android.content.Context, day: Int, lessons: List<String>) {
+        context.getSharedPreferences("schedule", android.content.Context.MODE_PRIVATE)
+            .edit().putString("day$day", lessons.joinToString("\n")).apply()
+        load(context)
+    }
 
     private val short = listOf("", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
     fun hm(x: Int) = "%02d:%02d".format(x / 60, x % 60)
@@ -65,10 +79,12 @@ object Schedule {
         val last = l.indexOfLast { it.isNotEmpty() }
         val sec = now.toLocalTime().toSecondOfDay()
 
-        if (sec < slots[0].first * 60) {
+        if (sec < slots[nextNonEmpty(l, 0)].first * 60) {
+            // первым уроком может быть окно
+            val f = nextNonEmpty(l, 0)
             return State(
-                "До начала уроков", "1 урок — ${l[0]}",
-                "Начало в ${hm(slots[0].first)}", at(slots[0].first), at(slots[0].first), subj = l[0]
+                "До начала уроков", "${f + 1} урок — ${l[f]}",
+                "Начало в ${hm(slots[f].first)}", at(slots[f].first), at(slots[f].first), subj = l[f]
             )
         }
         if (sec >= slots[last].second * 60) {

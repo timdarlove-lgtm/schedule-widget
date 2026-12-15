@@ -33,13 +33,13 @@ class MainActivity : Activity() {
     private lateinit var chips: LinearLayout
     private lateinit var listBox: LinearLayout
 
-    private val BG = Color.parseColor("#0D1220")
-    private val CARD = Color.parseColor("#14213D")
-    private val ROW = Color.parseColor("#171E33")
-    private val CHIP = Color.parseColor("#222B47")
+    private val BG by lazy { Themes.current(this).bg }
+    private val CARD by lazy { Themes.current(this).card }
+    private val ROW by lazy { Themes.current(this).row }
+    private val CHIP by lazy { Themes.current(this).chip }
     private val MUTED = Color.parseColor("#98A2C0")
     private val SOFT = Color.parseColor("#C9D0E6")
-    private val YEL = Color.parseColor("#FFD23F")
+    private val YEL by lazy { Themes.current(this).accent }
     private val SH = listOf("", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
@@ -84,6 +84,12 @@ class MainActivity : Activity() {
         head.addView(mid)
         head.addView(nextV)
         col.addView(head)
+        col.addView(tv("🎮 Игры на перемену", 15f, SOFT, true).apply {
+            gravity = Gravity.CENTER
+            background = shape(CHIP, 12)
+            setPadding(0, dp(12), 0, dp(12))
+            setOnClickListener { startActivity(android.content.Intent(context, GamesActivity::class.java)) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(12) })
         col.addView(tv("⚙ Настройки", 15f, SOFT, true).apply {
             gravity = Gravity.CENTER
             background = shape(CHIP, 12)
@@ -99,15 +105,27 @@ class MainActivity : Activity() {
         }
         col.addView(listBox)
 
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(BG)
+        val root = android.widget.FrameLayout(this)
+        root.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Themes.current(this).top, BG))
+        snowView = SnowView(this).apply { visibility = if (Prefs(context).snow) View.VISIBLE else View.GONE }
+        root.addView(ScrollView(this).apply {
             addView(col)
         })
+        root.addView(snowView)
+        col.addView(cameraButton(), 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP)
+            .apply { bottomMargin = dp(8) })
+        setContentView(root)
         drawChips()
+        if (intent.getBooleanExtra("settings", false)) {
+            intent.removeExtra("settings")
+            settings()
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        drawnKey = ""
         ScheduleWidget.refresh(this)
         handler.post(object : Runnable {
             override fun run() {
@@ -145,40 +163,167 @@ class MainActivity : Activity() {
         }
     }
 
+    private lateinit var snowView: SnowView
+
     private fun changed() {
+        snowView.visibility = if (Prefs(this).snow) View.VISIBLE else View.GONE
         drawnKey = ""
         update()
         ScheduleWidget.refresh(this)
     }
 
+    private var cameraLabel: View? = null
+
+    // кружок камеры: нажатие выдвигает подпись, повторное убирает
+    private fun cameraButton(): LinearLayout {
+        val label = tv("Сфоткать домашнее задание", 14f, CARD, true).apply {
+            background = shape(Color.WHITE, 22)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            visibility = View.GONE
+            setOnClickListener {
+                visibility = View.GONE
+                startActivity(android.content.Intent(context, ScanActivity::class.java).putExtra("mode", "hw"))
+            }
+        }
+        cameraLabel = label
+        val circle = android.widget.ImageButton(this).apply {
+            setImageResource(R.drawable.ic_camera)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(11), dp(11), dp(11), dp(11))
+            contentDescription = "Сфоткать домашнее задание"
+            background = shape(YEL, 22)
+            setOnClickListener {
+                if (label.visibility == View.VISIBLE) label.visibility = View.GONE else {
+                    label.visibility = View.VISIBLE
+                    label.translationX = dp(50).toFloat()
+                    label.alpha = 0f
+                    label.animate().translationX(0f).alpha(1f).setDuration(220).start()
+                }
+            }
+        }
+        return LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            addView(label, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) })
+            addView(circle, LinearLayout.LayoutParams(dp(44), dp(44)))
+        }
+    }
+
+    // кнопка «назад» сначала убирает подпись
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val label = cameraLabel
+        if (label != null && label.visibility == View.VISIBLE) label.visibility = View.GONE
+        else super.onBackPressed()
+    }
+
     private fun settings() {
         val p = Prefs(this)
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar)
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
+            setPadding(dp(16), dp(20), dp(16), dp(24))
         }
-        fun check(label: String, on: Boolean, save: (Boolean) -> Unit) = box.addView(CheckBox(this).apply {
-            text = label
-            isChecked = on
-            setOnCheckedChangeListener { _, v -> save(v); changed() }
-        })
-        fun choice(label: String, items: List<String>, sel: Int, save: (Int) -> Unit) {
-            box.addView(tv(label, 14f, MUTED, true).apply { setPadding(0, dp(12), 0, 0) })
-            val g = RadioGroup(this)
-            items.forEachIndexed { i, s ->
-                g.addView(RadioButton(this).apply { text = s; id = i + 1 })
+        fun full(top: Int) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP)
+            .apply { topMargin = dp(top) }
+        fun card(title: String): LinearLayout {
+            box.addView(tv(title, 13f, MUTED, true), full(20))
+            val c = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = shape(CARD, 20)
+                setPadding(dp(16), dp(6), dp(16), dp(12))
             }
-            g.check(sel + 1)
-            g.setOnCheckedChangeListener { _, id -> save(id - 1); changed() }
-            box.addView(g)
+            box.addView(c, full(8))
+            return c
         }
-        check("Записывать ДЗ (нажми на урок)", p.writeHw) { p.writeHw = it }
-        check("Показывать ДЗ в виджете", p.showHw) { p.showHw = it }
-        choice("Цвет виджета", listOf("Синий", "Чёрный", "Фиолетовый", "Зелёный"), p.color) { p.color = it }
-        choice("Размер текста", listOf("Мелкий", "Обычный", "Крупный"), p.size) { p.size = it }
-        AlertDialog.Builder(this).setTitle("Настройки")
-            .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Готово", null).show()
+        fun toggle(c: LinearLayout, label: String, on: Boolean, save: (Boolean) -> Unit) =
+            c.addView(android.widget.Switch(this).apply {
+                text = label
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                isChecked = on
+                thumbTintList = android.content.res.ColorStateList.valueOf(YEL)
+                setPadding(0, dp(12), 0, dp(6))
+                setOnCheckedChangeListener { _, v -> save(v); changed() }
+            }, full(0))
+        box.addView(tv("Настройки", 28f, Color.WHITE, true))
+
+        val study = card("УЧЁБА")
+        study.addView(tv("Изменить расписание", 16f, CARD, true).apply {
+            gravity = Gravity.CENTER
+            background = shape(YEL, 14)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_note, 0, 0, 0)
+            setOnClickListener {
+                startActivity(android.content.Intent(context, ScanActivity::class.java).putExtra("mode", "schedule"))
+            }
+        }, full(10))
+        toggle(study, "Записывать ДЗ (нажми на урок)", p.writeHw) { p.writeHw = it }
+        toggle(study, "ДЗ в виджете", p.showHw) { p.showHw = it }
+
+        val look = card("ОФОРМЛЕНИЕ")
+        look.addView(tv("Стиль", 16f, Color.WHITE), full(10))
+        Themes.list.forEachIndexed { i, th ->
+            look.addView(tv(if (p.theme == i) "✓  ${th.name}" else th.name, 16f, th.accent, true).apply {
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                background = shape(th.bg, 14).apply { setStroke(dp(if (p.theme == i) 2 else 1), th.accent) }
+                setOnClickListener {
+                    p.theme = i
+                    // цвет виджета меняется вместе со стилем
+                    p.color = if (i == 0) 0 else i + 3
+                    ScheduleWidget.refresh(context)
+                    dialog.dismiss()
+                    this@MainActivity.intent.putExtra("settings", true)
+                    recreate()
+                }
+            }, full(8))
+        }
+        look.addView(tv("Цвет виджета", 16f, Color.WHITE), full(10))
+        val colors = LinearLayout(this)
+        fun drawColors() {
+            colors.removeAllViews()
+            listOf("#2B4278", "#000000", "#5B3491", "#1D6650").forEachIndexed { i, hex ->
+                colors.addView(View(this).apply {
+                    contentDescription = listOf("Синий", "Чёрный", "Фиолетовый", "Зелёный")[i]
+                    background = shape(Color.parseColor(hex), 24).apply {
+                        setStroke(dp(if (p.color == i) 3 else 1), if (p.color == i) YEL else MUTED)
+                    }
+                    setOnClickListener { p.color = i; drawColors(); changed() }
+                }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(14) })
+            }
+        }
+        drawColors()
+        look.addView(colors, full(10))
+        look.addView(tv("Размер текста", 16f, Color.WHITE), full(16))
+        val sizes = LinearLayout(this)
+        fun drawSizes() {
+            sizes.removeAllViews()
+            listOf("Мелкий", "Обычный", "Крупный").forEachIndexed { i, name ->
+                sizes.addView(tv(name, 14f, if (p.size == i) CARD else Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    background = shape(if (p.size == i) Color.WHITE else CHIP, 12)
+                    setPadding(0, dp(10), 0, dp(10))
+                    setOnClickListener { p.size = i; drawSizes(); changed() }
+                }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
+            }
+        }
+        drawSizes()
+        look.addView(sizes, full(8))
+        toggle(look, "Эффекты (снег и т. п.)", p.snow) { p.snow = it }
+
+        box.addView(tv("Готово", 16f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            background = shape(CHIP, 14)
+            setPadding(0, dp(14), 0, dp(14))
+            setOnClickListener { dialog.dismiss() }
+        }, full(24))
+
+        dialog.setContentView(ScrollView(this).apply {
+            setBackgroundColor(BG)
+            addView(box)
+        })
+        dialog.window?.statusBarColor = BG
+        dialog.window?.navigationBarColor = BG
+        dialog.show()
     }
 
     private fun editHw(subject: String) {
@@ -192,6 +337,7 @@ class MainActivity : Activity() {
 
     private fun update() {
         val now = LocalDateTime.now()
+        Schedule.load(this)
         val st = Schedule.compute(now)
         kickerV.text = st.kicker
         titleV.text = st.title
