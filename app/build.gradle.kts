@@ -9,12 +9,16 @@ android {
         applicationId = "ru.schedule9b"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 12
+        versionName = "1.11"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+dependencies {
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.8.0")
 }
