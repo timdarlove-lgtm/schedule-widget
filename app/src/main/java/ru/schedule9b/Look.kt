@@ -9,22 +9,27 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import java.time.LocalDateTime
+import kotlin.random.Random
 
 /** Настройки виджета (берутся из общих настроек приложения). */
 object Cfg {
     fun theme(c: Context): Int = Prefs(c).color.coerceIn(0, Look.grads.size - 1)
     fun accent(c: Context): Int = Themes.current(c).accent
     fun radius(c: Context): Float = 26f
+    fun fx(c: Context): Int = Themes.current(c).fx
+    fun particles(c: Context): Int = Themes.current(c).particles
 }
 
 class Pal(
     val top: Int, val bot: Int, val panel: Int, val panelAlpha: Int,
-    val text: Int, val muted: Int, val accent: Int
+    val text: Int, val muted: Int, val accent: Int,
+    val fx: Int = Color.WHITE, val particles: Int = 0
 )
 
 class WState(
     val kicker: String, val subj: String, val title: String, val range: String,
-    val cdFmt: String, val ups: List<Pair<String, String>>
+    val cdFmt: String, val ups: List<Pair<String, String>>,
+    val startedAt: LocalDateTime? = null, val elFmt: String = ""
 )
 
 object Look {
@@ -34,11 +39,11 @@ object Look {
         "#2A0A4A" to "#0B0614", "#3A0A14" to "#0E0A0D", "#2B1066" to "#0F0824", "#06200F" to "#020A05"
     )
 
-    fun pal(theme: Int, accent: Int): Pal {
+    fun pal(theme: Int, accent: Int, fx: Int = Color.WHITE, particles: Int = 0): Pal {
         val g = grads[theme.coerceIn(0, grads.size - 1)]
         return Pal(
             Color.parseColor(g.first), Color.parseColor(g.second),
-            Color.BLACK, 90, Color.WHITE, Color.parseColor("#A8B1CE"), accent
+            Color.BLACK, 90, Color.WHITE, Color.parseColor("#A8B1CE"), accent, fx, particles
         )
     }
 
@@ -53,11 +58,35 @@ object Look {
         p.shader = LinearGradient(0f, 0f, 0f, h * 0.55f, Color.argb(34, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP)
         cv.drawRoundRect(r, radius, radius, p)
         p.shader = null
+        drawFx(cv, w, h, radius, stroke, pal)
         p.style = Paint.Style.STROKE
         p.strokeWidth = stroke
         p.color = Color.argb(51, 255, 255, 255)
         cv.drawRoundRect(r, radius, radius, p)
         return bmp
+    }
+
+    // Эффекты темы (на виджете они неподвижные): 0 снег, 1 неон-полосы, 2 искры, 3 цифры
+    private fun drawFx(cv: Canvas, w: Int, h: Int, radius: Float, stroke: Float, pal: Pal) {
+        val rnd = Random(7)
+        val u = stroke / 1.5f   // примерно dp
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.fx }
+        cv.save()
+        cv.clipPath(android.graphics.Path().apply {
+            addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, android.graphics.Path.Direction.CW)
+        })
+        repeat(if (pal.particles == 1) 22 else 45) {
+            val x = rnd.nextFloat() * w
+            val y = rnd.nextFloat() * h
+            val r = rnd.nextFloat() * 2.5f + 1f
+            p.alpha = (50 + r * 40).toInt()
+            when (pal.particles) {
+                1 -> { p.strokeWidth = u * 1.5f; cv.drawLine(x, y, x - 6 * u, y + 18 * u, p) }
+                3 -> { p.textSize = (8 + r * 3) * u; cv.drawText(if (r > 2f) "1" else "0", x, y, p) }
+                else -> cv.drawCircle(x, y, r * u, p)
+            }
+        }
+        cv.restore()
     }
 
     fun emoji(s: String): String {
@@ -108,15 +137,18 @@ object Look {
                 addDay(dow, st.cur + 1, false)
                 WState(
                     "${st.cur + 1} урок", st.subj, st.title,
-                    "${Schedule.hm(s)}–${Schedule.hm(e)}", "ещё %s", ups
+                    "${Schedule.hm(s)}–${Schedule.hm(e)}", "ещё %s", ups,
+                    now.toLocalDate().atTime(s / 60, s % 60), "идёт %s"
                 )
             } else {
                 val i = Schedule.slots.indexOfFirst { it.first == m }.let { if (it < 0) 0 else it }
                 addDay(dow, i + 1, false)
                 val name = l.getOrElse(i) { "" }
+                val brk = if (i > 0 && !st.kicker.startsWith("До начала")) Schedule.slots[i - 1].second else -1
                 WState(
                     st.kicker, st.subj, if (name.isEmpty()) st.title else name,
-                    "в ${Schedule.hm(m)}", "через %s", ups
+                    "в ${Schedule.hm(m)}", "ещё %s", ups,
+                    if (brk >= 0) now.toLocalDate().atTime(brk / 60, brk % 60) else null, "перемена %s"
                 )
             }
         }

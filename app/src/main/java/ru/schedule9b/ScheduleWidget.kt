@@ -55,7 +55,7 @@ class ScheduleWidget : AppWidgetProvider() {
         fun build(c: Context, w: Int, h: Int, scale: Float, now: LocalDateTime, st: Schedule.State): RemoteViews {
             val prefs = Prefs(c)
             val ws = Look.wstate(now, st)
-            val pal = Look.pal(Cfg.theme(c), Cfg.accent(c))
+            val pal = Look.pal(Cfg.theme(c), Cfg.accent(c), Cfg.fx(c), Cfg.particles(c))
             val d = c.resources.displayMetrics.density
             val rv = RemoteViews(c.packageName, R.layout.widget)
 
@@ -89,11 +89,22 @@ class ScheduleWidget : AppWidgetProvider() {
                 val ms = Duration.between(now, st.countdownTo).toMillis()
                 rv.setViewVisibility(R.id.cd, View.VISIBLE)
                 rv.setTextColor(R.id.cd, pal.accent)
-                rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, 13f * k)
+                rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, 12f * k)
                 rv.setChronometerCountDown(R.id.cd, true)
                 rv.setChronometer(R.id.cd, SystemClock.elapsedRealtime() + ms, ws.cdFmt, true)
             } else {
                 rv.setViewVisibility(R.id.cd, View.GONE)
+            }
+
+            if (ws.startedAt != null && st.countdownTo != null && ws.elFmt.isNotEmpty()) {
+                val el = Duration.between(ws.startedAt, now).toMillis().coerceAtLeast(0)
+                rv.setViewVisibility(R.id.el, View.VISIBLE)
+                rv.setTextColor(R.id.el, pal.muted)
+                rv.setTextViewTextSize(R.id.el, TypedValue.COMPLEX_UNIT_SP, 12f * k)
+                rv.setChronometerCountDown(R.id.el, false)
+                rv.setChronometer(R.id.el, SystemClock.elapsedRealtime() - el, ws.elFmt, true)
+            } else {
+                rv.setViewVisibility(R.id.el, View.GONE)
             }
 
             val hw = if (prefs.showHw && ws.subj.isNotEmpty()) prefs.hw(ws.subj) else ""
