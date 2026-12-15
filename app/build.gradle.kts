@@ -9,8 +9,8 @@ android {
         applicationId = "ru.schedule9b"
         minSdk = 26
         targetSdk = 34
-        versionCode = 13
-        versionName = "1.12"
+        versionCode = 15
+        versionName = "1.14"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -21,4 +21,5 @@ android {
 
 dependencies {
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.8.0")
+    implementation("com.google.mediapipe:tasks-genai:0.10.27")
 }
