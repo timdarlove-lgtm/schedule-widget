@@ -107,7 +107,7 @@
                 android:background="#22FFFFFF"
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="3dp"
-                android:text="🎮 Игры на перемену"
+                android:text="🤖 Спросить ИИ"
                 android:textColor="#FFFFFF"
                 android:textSize="11sp" />
         </LinearLayout>
