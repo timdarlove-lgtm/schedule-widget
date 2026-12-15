@@ -9,8 +9,8 @@ android {
         applicationId = "ru.schedule9b"
         minSdk = 26
         targetSdk = 34
-        versionCode = 15
-        versionName = "1.14"
+        versionCode = 16
+        versionName = "1.15"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
