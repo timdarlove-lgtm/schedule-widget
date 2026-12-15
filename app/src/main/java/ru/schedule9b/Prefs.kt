@@ -24,6 +24,10 @@ class Prefs(context: Context) {
         get() = p.getInt("size", 1)
         set(v) = p.edit().putInt("size", v).apply()
 
+    var aiKey: String
+        get() = p.getString("aiKey", "") ?: ""
+        set(v) = p.edit().putString("aiKey", v.trim()).apply()
+
     fun hw(subject: String) = p.getString("hw:$subject", "") ?: ""
     fun setHw(subject: String, text: String) = p.edit().putString("hw:$subject", text.trim()).apply()
 }

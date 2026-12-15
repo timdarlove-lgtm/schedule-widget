@@ -123,8 +123,8 @@ class ScheduleWidget : AppWidgetProvider() {
                 }
             }
 
-            // Кнопка игр
-            val games = Intent(c, GamesActivity::class.java)
+            // Кнопка ИИ
+            val games = Intent(c, AskActivity::class.java)
             rv.setOnClickPendingIntent(R.id.games, PendingIntent.getActivity(
                 c, 2, games, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
 

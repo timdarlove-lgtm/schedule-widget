@@ -84,11 +84,11 @@ class MainActivity : Activity() {
         head.addView(mid)
         head.addView(nextV)
         col.addView(head)
-        col.addView(tv("🎮 Игры на перемену", 15f, SOFT, true).apply {
+        col.addView(tv("🤖 Спросить ИИ", 15f, SOFT, true).apply {
             gravity = Gravity.CENTER
             background = shape(CHIP, 12)
             setPadding(0, dp(12), 0, dp(12))
-            setOnClickListener { startActivity(android.content.Intent(context, GamesActivity::class.java)) }
+            setOnClickListener { startActivity(android.content.Intent(context, AskActivity::class.java)) }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(12) })
         col.addView(tv("⚙ Настройки", 15f, SOFT, true).apply {
             gravity = Gravity.CENTER
@@ -109,10 +109,10 @@ class MainActivity : Activity() {
         root.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Themes.current(this).top, BG))
         snowView = SnowView(this).apply { visibility = if (Prefs(context).snow) View.VISIBLE else View.GONE }
+        root.addView(snowView)
         root.addView(ScrollView(this).apply {
             addView(col)
         })
-        root.addView(snowView)
         col.addView(cameraButton(), 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP)
             .apply { bottomMargin = dp(8) })
         setContentView(root)

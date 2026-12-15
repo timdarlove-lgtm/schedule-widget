@@ -10,6 +10,8 @@ import kotlin.random.Random
 class SnowView(context: Context) : View(context) {
     private class Flake(var x: Float, var y: Float, val r: Float, val speed: Float)
 
+    init { isClickable = false; isFocusable = false }
+
     private val theme = Themes.current(context)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.fx }
     private val dp = resources.displayMetrics.density
