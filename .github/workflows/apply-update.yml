@@ -1,0 +1,46 @@
+name: Apply update
+
+# Закинь в репозиторий один файл update.zip — он сам распакуется, закоммитится и запустит сборку.
+on:
+  push:
+    paths:
+      - 'update.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    if: ${{ hashFiles('update.zip') != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack update.zip
+        run: |
+          rm -rf /tmp/upd && mkdir /tmp/upd
+          unzip -q -o update.zip -d /tmp/upd
+          SRC=/tmp/upd
+          # если всё лежит в одной папке (например schedule-widget-main), заходим в неё
+          if [ ! -d "$SRC/app" ] && [ "$(ls -A $SRC | wc -l)" = "1" ]; then
+            SRC="$SRC/$(ls -A $SRC)"
+          fi
+          # список файлов на удаление (по одному пути в строке)
+          if [ -f "$SRC/delete.txt" ]; then
+            while read -r f; do [ -n "$f" ] && rm -rf -- "$f"; done < "$SRC/delete.txt"
+            rm -f "$SRC/delete.txt"
+          fi
+          cp -a "$SRC"/. .
+          rm -f update.zip
+      - name: Commit
+        run: |
+          git config user.name "update-bot"
+          git config user.email "update-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "Update from update.zip" || echo "nothing to commit"
+          git push
+      - name: Start build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --ref "${{ github.ref_name }}"
