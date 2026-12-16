@@ -3,14 +3,22 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 android {
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
     namespace = "ru.schedule9b"
     compileSdk = 34
     defaultConfig {
-        applicationId = "ru.schedule9b"
+        applicationId = "ru.dnevnik.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 21
-        versionName = "1.20"
+        versionCode = 22
+        versionName = "1.21"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

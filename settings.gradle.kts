@@ -4,5 +4,5 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories { google(); mavenCentral(); maven("https://jitpack.io") }
 }
-rootProject.name = "Schedule9B"
+rootProject.name = "Dnevnik"
 include(":app")
