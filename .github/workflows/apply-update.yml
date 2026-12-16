@@ -35,6 +35,8 @@ jobs:
             while read -r f; do [ -n "$f" ] && rm -rf -- "$f"; done < "$SRC/delete.txt"
             rm -f "$SRC/delete.txt"
           fi
+          # GitHub не даёт боту менять файлы в .github (нужны особые права), поэтому их пропускаем
+          rm -rf "$SRC/.github"
           cp -a "$SRC"/. .
           rm -f update.zip delete.txt
       - name: Commit
