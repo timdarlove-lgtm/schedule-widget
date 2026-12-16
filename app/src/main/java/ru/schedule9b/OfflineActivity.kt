@@ -192,7 +192,6 @@ class OfflineActivity : Activity() {
             .setModelPath(model.absolutePath)
             .setMaxTokens(1024)
             .setPreferredBackend(LlmInference.Backend.CPU)
-            .setResultListener { part, done -> onPart(part, done) }
             .build()
         return LlmInference.createFromOptions(this, o).also { llm = it }
     }
@@ -214,11 +213,12 @@ class OfflineActivity : Activity() {
             "Сначала дай короткий ответ, потом решение по шагам.<|im_end|>\n" +
             "<|im_start|>user\n${q.take(1500)}<|im_end|>\n<|im_start|>assistant\n"
         thread {
-            try {
-                ensureLlm().generateResponseAsync(prompt)
+            val ans = try {
+                ensureLlm().generateResponse(prompt)
             } catch (e: Throwable) {
-                runOnUiThread { show("Ошибка: ${e.message}"); ask.isEnabled = true }
+                "Ошибка: ${e.message}"
             }
+            runOnUiThread { show(ans.trim()); ask.isEnabled = true }
         }
     }
 
