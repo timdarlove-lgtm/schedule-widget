@@ -58,15 +58,12 @@ class ScheduleWidget : AppWidgetProvider() {
             val ws = Look.wstate(now, st)
             val pal = Look.pal(Cfg.theme(c), Cfg.accent(c), Cfg.fx(c), Cfg.particles(c))
             val d = c.resources.displayMetrics.density
-            val rv = RemoteViews(c.packageName, R.layout.widget)
+            val cur = prefs.theme.coerceIn(0, 4)
+            val rv = RemoteViews(c.packageName, listOf(R.layout.widget_0, R.layout.widget_1, R.layout.widget_2, R.layout.widget_3, R.layout.widget_4)[cur])
 
             rv.setImageViewBitmap(R.id.bg, Look.render(c, w, h, Cfg.radius(c) * d * scale, max(2f, 1.5f * d * scale), pal))
             // Падающие частицы темы: покадровая анимация крутится прямо в лаунчере
-            val fxIds = listOf(R.id.fx0, R.id.fx1, R.id.fx2, R.id.fx3, R.id.fx4)
-            val cur = prefs.theme.coerceIn(0, fxIds.size - 1)
-            fxIds.forEachIndexed { i, id ->
-                rv.setViewVisibility(id, if (prefs.snow && i == cur) View.VISIBLE else View.GONE)
-            }
+            rv.setViewVisibility(R.id.fx, if (prefs.snow) View.VISIBLE else View.GONE)
 
             val k = listOf(0.85f, 1f, 1.1f)[prefs.size.coerceIn(0, 2)]
             fun txt(id: Int, s: String, sp: Float, color: Int) {

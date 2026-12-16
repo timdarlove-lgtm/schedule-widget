@@ -1,27 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <animation-list xmlns:android="http://schemas.android.com/apk/res/android" android:oneshot="false">
-    <item android:drawable="@drawable/fx2_00" android:duration="110" />
-    <item android:drawable="@drawable/fx2_01" android:duration="110" />
-    <item android:drawable="@drawable/fx2_02" android:duration="110" />
-    <item android:drawable="@drawable/fx2_03" android:duration="110" />
-    <item android:drawable="@drawable/fx2_04" android:duration="110" />
-    <item android:drawable="@drawable/fx2_05" android:duration="110" />
-    <item android:drawable="@drawable/fx2_06" android:duration="110" />
-    <item android:drawable="@drawable/fx2_07" android:duration="110" />
-    <item android:drawable="@drawable/fx2_08" android:duration="110" />
-    <item android:drawable="@drawable/fx2_09" android:duration="110" />
-    <item android:drawable="@drawable/fx2_10" android:duration="110" />
-    <item android:drawable="@drawable/fx2_11" android:duration="110" />
-    <item android:drawable="@drawable/fx2_12" android:duration="110" />
-    <item android:drawable="@drawable/fx2_13" android:duration="110" />
-    <item android:drawable="@drawable/fx2_14" android:duration="110" />
-    <item android:drawable="@drawable/fx2_15" android:duration="110" />
-    <item android:drawable="@drawable/fx2_16" android:duration="110" />
-    <item android:drawable="@drawable/fx2_17" android:duration="110" />
-    <item android:drawable="@drawable/fx2_18" android:duration="110" />
-    <item android:drawable="@drawable/fx2_19" android:duration="110" />
-    <item android:drawable="@drawable/fx2_20" android:duration="110" />
-    <item android:drawable="@drawable/fx2_21" android:duration="110" />
-    <item android:drawable="@drawable/fx2_22" android:duration="110" />
-    <item android:drawable="@drawable/fx2_23" android:duration="110" />
+    <item android:drawable="@drawable/fx2_00" android:duration="130" />
+    <item android:drawable="@drawable/fx2_01" android:duration="130" />
+    <item android:drawable="@drawable/fx2_02" android:duration="130" />
+    <item android:drawable="@drawable/fx2_03" android:duration="130" />
+    <item android:drawable="@drawable/fx2_04" android:duration="130" />
+    <item android:drawable="@drawable/fx2_05" android:duration="130" />
+    <item android:drawable="@drawable/fx2_06" android:duration="130" />
+    <item android:drawable="@drawable/fx2_07" android:duration="130" />
+    <item android:drawable="@drawable/fx2_08" android:duration="130" />
+    <item android:drawable="@drawable/fx2_09" android:duration="130" />
+    <item android:drawable="@drawable/fx2_10" android:duration="130" />
+    <item android:drawable="@drawable/fx2_11" android:duration="130" />
+    <item android:drawable="@drawable/fx2_12" android:duration="130" />
+    <item android:drawable="@drawable/fx2_13" android:duration="130" />
+    <item android:drawable="@drawable/fx2_14" android:duration="130" />
+    <item android:drawable="@drawable/fx2_15" android:duration="130" />
 </animation-list>
