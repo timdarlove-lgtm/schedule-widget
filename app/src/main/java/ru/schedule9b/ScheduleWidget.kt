@@ -63,7 +63,8 @@ class ScheduleWidget : AppWidgetProvider() {
 
             rv.setImageViewBitmap(R.id.bg, Look.render(c, w, h, Cfg.radius(c) * d * scale, max(2f, 1.5f * d * scale), pal))
             // Падающие частицы темы: покадровая анимация крутится прямо в лаунчере
-            rv.setViewVisibility(R.id.fx, if (prefs.snow) View.VISIBLE else View.GONE)
+            // частицы подгружаются только если включены (иначе лаунчер не тратит память)
+            if (prefs.snow) rv.setViewVisibility(R.id.fxstub, View.VISIBLE)
 
             val k = listOf(0.85f, 1f, 1.1f)[prefs.size.coerceIn(0, 2)]
             fun txt(id: Int, s: String, sp: Float, color: Int) {

@@ -17,8 +17,8 @@ android {
         applicationId = "ru.dnevnik.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 24
-        versionName = "1.23"
+        versionCode = 26
+        versionName = "1.25"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

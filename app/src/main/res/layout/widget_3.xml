@@ -11,13 +11,13 @@
         android:scaleType="fitXY"
         android:src="@drawable/bg" />
 
-    <ProgressBar
-        android:id="@+id/fx"
+    <ViewStub
+        android:id="@+id/fxstub"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:indeterminate="true"
-        android:indeterminateOnly="true"
-        android:indeterminateDrawable="@drawable/fx_3" />
+        android:layout="@layout/fxl_3"
+        android:inflatedId="@+id/fx"
+        android:visibility="gone" />
 
 
     <LinearLayout
@@ -64,7 +64,7 @@
                 android:textSize="34sp"
                 android:textStyle="bold" />
 
-            <View
+            <TextView
                 android:layout_width="0dp"
                 android:layout_height="1dp"
                 android:layout_weight="1" />
