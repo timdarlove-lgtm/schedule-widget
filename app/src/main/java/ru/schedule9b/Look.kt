@@ -9,6 +9,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import java.time.LocalDateTime
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.random.Random
 
 /** Настройки виджета (берутся из общих настроек приложения). */
@@ -58,7 +60,6 @@ object Look {
         p.shader = LinearGradient(0f, 0f, 0f, h * 0.55f, Color.argb(34, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP)
         cv.drawRoundRect(r, radius, radius, p)
         p.shader = null
-        drawFx(cv, w, h, radius, stroke, pal)
         p.style = Paint.Style.STROKE
         p.strokeWidth = stroke
         p.color = Color.argb(51, 255, 255, 255)
@@ -66,27 +67,40 @@ object Look {
         return bmp
     }
 
-    // Эффекты темы (на виджете они неподвижные): 0 снег, 1 неон-полосы, 2 искры, 3 цифры
-    private fun drawFx(cv: Canvas, w: Int, h: Int, radius: Float, stroke: Float, pal: Pal) {
+    // Кадры падающих частиц темы (0 снег, 1 неон-полосы, 2 искры вверх, 3 цифры). Кадры зациклены без шва.
+    fun frames(w: Int, h: Int, radius: Float, u: Float, pal: Pal, n: Int = 8): List<Bitmap> {
+        val sc = min(1f, 480f / w)
+        val fw = max(60, (w * sc).toInt())
+        val fh = max(40, (h * sc).toInt())
+        val uu = u * sc
+        val rr = radius * sc
+        class P(val x: Float, val y0: Float, val r: Float, val loops: Int)
         val rnd = Random(7)
-        val u = stroke / 1.5f   // примерно dp
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.fx }
-        cv.save()
-        cv.clipPath(android.graphics.Path().apply {
-            addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, android.graphics.Path.Direction.CW)
-        })
-        repeat(if (pal.particles == 1) 22 else 45) {
-            val x = rnd.nextFloat() * w
-            val y = rnd.nextFloat() * h
-            val r = rnd.nextFloat() * 2.5f + 1f
-            p.alpha = (50 + r * 40).toInt()
-            when (pal.particles) {
-                1 -> { p.strokeWidth = u * 1.5f; cv.drawLine(x, y, x - 6 * u, y + 18 * u, p) }
-                3 -> { p.textSize = (8 + r * 3) * u; cv.drawText(if (r > 2f) "1" else "0", x, y, p) }
-                else -> cv.drawCircle(x, y, r * u, p)
-            }
+        val ps = List(if (pal.particles == 1) 22 else 40) {
+            P(rnd.nextFloat() * fw, rnd.nextFloat() * fh, rnd.nextFloat() * 2.5f + 1f, 1 + rnd.nextInt(3))
         }
-        cv.restore()
+        val path = android.graphics.Path().apply {
+            addRoundRect(RectF(0f, 0f, fw.toFloat(), fh.toFloat()), rr, rr, android.graphics.Path.Direction.CW)
+        }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.fx; typeface = android.graphics.Typeface.MONOSPACE }
+        val dir = if (pal.particles == 2) -1f else 1f
+        val mult = if (pal.particles == 1) 2 else 1
+        return List(n) { k ->
+            val bmp = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(bmp)
+            cv.clipPath(path)
+            for (q in ps) {
+                var y = (q.y0 + dir * q.loops * mult * k * fh.toFloat() / n) % fh
+                if (y < 0) y += fh
+                p.alpha = (60 + q.r * 40).toInt()
+                when (pal.particles) {
+                    1 -> { p.strokeWidth = uu * 1.5f; cv.drawLine(q.x, y, q.x - 6 * uu, y + 18 * uu, p) }
+                    3 -> { p.textSize = (8 + q.r * 3) * uu; cv.drawText(if (q.r > 2f) "1" else "0", q.x, y, p) }
+                    else -> cv.drawCircle(q.x, y, q.r * uu, p)
+                }
+            }
+            bmp
+        }
     }
 
     fun emoji(s: String): String {
@@ -137,7 +151,7 @@ object Look {
                 addDay(dow, st.cur + 1, false)
                 WState(
                     "${st.cur + 1} урок", st.subj, st.title,
-                    "${Schedule.hm(s)}–${Schedule.hm(e)}", "ещё %s", ups,
+                    "до ${Schedule.hm(e)}", "%s", ups,
                     now.toLocalDate().atTime(s / 60, s % 60), "идёт %s"
                 )
             } else {
@@ -147,7 +161,7 @@ object Look {
                 val brk = if (i > 0 && !st.kicker.startsWith("До начала")) Schedule.slots[i - 1].second else -1
                 WState(
                     st.kicker, st.subj, if (name.isEmpty()) st.title else name,
-                    "в ${Schedule.hm(m)}", "ещё %s", ups,
+                    "до ${Schedule.hm(m)}", "%s", ups,
                     if (brk >= 0) now.toLocalDate().atTime(brk / 60, brk % 60) else null, "перемена %s"
                 )
             }

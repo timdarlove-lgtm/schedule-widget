@@ -97,14 +97,14 @@ object Schedule {
                 val nx = nextNonEmpty(l, i + 1)
                 val nextText = if (nx >= 0) "Дальше: ${nx + 1} урок — ${l[nx]}, ${hm(slots[nx].first)}" else ""
                 return if (l[i].isNotEmpty())
-                    State("${i + 1} урок · ${hm(s)}–${hm(e)}", l[i], nextText, at(e), at(e), i, l[i])
+                    State("${i + 1} урок · до звонка", l[i], nextText, at(e), at(e), i, l[i])
                 else
-                    State("Окно · ${hm(s)}–${hm(e)}", "Окно", nextText, at(e), at(e), i)
+                    State("Окно · до звонка", "Окно", nextText, at(e), at(e), i)
             }
             if (sec < s * 60) {
                 val title = if (l[i].isNotEmpty()) "Скоро ${i + 1} урок" else "Скоро окно"
                 val nx = nextNonEmpty(l, i)
-                return State("Перемена", title, "${l[nx]}, ${hm(slots[nx].first)}", at(s), at(s), subj = l[nx])
+                return State(if (l[i].isNotEmpty()) "Перемена · до ${i + 1} урока" else "Перемена · до окна", title, "${l[nx]}, ${hm(slots[nx].first)}", at(s), at(s), subj = l[nx])
             }
         }
         return State("Сегодня всё", "Уроки закончились 🎉", "", null, midnight)

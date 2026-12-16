@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -60,8 +61,12 @@ class ScheduleWidget : AppWidgetProvider() {
             val rv = RemoteViews(c.packageName, R.layout.widget)
 
             rv.setImageViewBitmap(R.id.bg, Look.render(c, w, h, Cfg.radius(c) * d * scale, max(2f, 1.5f * d * scale), pal))
-            rv.setInt(R.id.panel, "setColorFilter", pal.panel)
-            rv.setInt(R.id.panel, "setImageAlpha", pal.panelAlpha)
+            // Падающие частицы темы: покадровая анимация крутится прямо в лаунчере
+            val fxIds = listOf(R.id.fx0, R.id.fx1, R.id.fx2, R.id.fx3, R.id.fx4)
+            val cur = prefs.theme.coerceIn(0, fxIds.size - 1)
+            fxIds.forEachIndexed { i, id ->
+                rv.setViewVisibility(id, if (prefs.snow && i == cur) View.VISIBLE else View.GONE)
+            }
 
             val k = listOf(0.85f, 1f, 1.1f)[prefs.size.coerceIn(0, 2)]
             fun txt(id: Int, s: String, sp: Float, color: Int) {
@@ -69,69 +74,33 @@ class ScheduleWidget : AppWidgetProvider() {
                 rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sp * k)
                 rv.setTextColor(id, color)
             }
+            // длинное слово заголовка должно помещаться целиком
+            val availDp = w / (d * scale) - 54f
+            val longest = st.title.split(" ", "/").maxOfOrNull { it.length } ?: 1
+            val titleSp = (availDp / (0.62f * k * max(longest, 1))).coerceIn(13f, 22f)
 
-            // Подбираем размер, чтобы длинное слово («Вероятность») помещалось целиком
-            val wDp = w / (d * scale)
-            val leftW = (wDp - 38f) * 1.25f / 2.25f - 44f
-            val rightW = (wDp - 38f) / 2.25f - 20f - 24f
-            fun fit(text: String, avail: Float, maxSp: Float, minSp: Float, byWord: Boolean): Float {
-                val len = if (byWord) (text.split(" ", "/").maxOfOrNull { it.length } ?: 1) else text.length
-                return (avail / (0.66f * k * max(len, 1))).coerceIn(minSp, maxSp)
-            }
+            txt(R.id.kicker, st.kicker, 11f, pal.muted)
+            txt(R.id.title, st.title, titleSp, pal.text)
+            txt(R.id.next, st.next, 12f, Color.parseColor("#C9D0E6"))
+            rv.setViewVisibility(R.id.next, if (st.next.isEmpty()) View.GONE else View.VISIBLE)
 
-            txt(R.id.kicker, ws.kicker, 10f, pal.muted)
-            txt(R.id.icon, Look.emoji(if (ws.subj.isNotEmpty()) ws.subj else ws.title), 20f, pal.text)
-            txt(R.id.title, ws.title, fit(ws.title, leftW, 18f, 11f, true), pal.text)
-            txt(R.id.time, ws.range, 20f, pal.text)
-            rv.setViewVisibility(R.id.time, if (ws.range.isEmpty()) View.GONE else View.VISIBLE)
-
-            if (st.countdownTo != null && ws.cdFmt.isNotEmpty()) {
+            if (st.countdownTo != null) {
                 val ms = Duration.between(now, st.countdownTo).toMillis()
                 rv.setViewVisibility(R.id.cd, View.VISIBLE)
                 rv.setTextColor(R.id.cd, pal.accent)
-                rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, 12f * k)
+                rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, 34f * k)
                 rv.setChronometerCountDown(R.id.cd, true)
-                rv.setChronometer(R.id.cd, SystemClock.elapsedRealtime() + ms, ws.cdFmt, true)
+                rv.setChronometer(R.id.cd, SystemClock.elapsedRealtime() + ms, null, true)
             } else {
                 rv.setViewVisibility(R.id.cd, View.GONE)
             }
 
-            if (ws.startedAt != null && st.countdownTo != null && ws.elFmt.isNotEmpty()) {
-                val el = Duration.between(ws.startedAt, now).toMillis().coerceAtLeast(0)
-                rv.setViewVisibility(R.id.el, View.VISIBLE)
-                rv.setTextColor(R.id.el, pal.muted)
-                rv.setTextViewTextSize(R.id.el, TypedValue.COMPLEX_UNIT_SP, 12f * k)
-                rv.setChronometerCountDown(R.id.el, false)
-                rv.setChronometer(R.id.el, SystemClock.elapsedRealtime() - el, ws.elFmt, true)
-            } else {
-                rv.setViewVisibility(R.id.el, View.GONE)
-            }
-
-            val hw = if (prefs.showHw && ws.subj.isNotEmpty()) prefs.hw(ws.subj) else ""
+            val hw = if (prefs.showHw && st.subj.isNotEmpty()) prefs.hw(st.subj) else ""
             if (hw.isEmpty()) {
                 rv.setViewVisibility(R.id.hw, View.GONE)
             } else {
-                txt(R.id.hw, "ДЗ: $hw", 11f, pal.muted)
+                txt(R.id.hw, "ДЗ: $hw", 11f, pal.accent)
                 rv.setViewVisibility(R.id.hw, View.VISIBLE)
-            }
-
-            txt(R.id.rh, "ДАЛЬШЕ", 10f, pal.muted)
-            val rows = listOf(
-                listOf(R.id.r1, R.id.r1i, R.id.r1n, R.id.r1t),
-                listOf(R.id.r2, R.id.r2i, R.id.r2n, R.id.r2t),
-                listOf(R.id.r3, R.id.r3i, R.id.r3n, R.id.r3t)
-            )
-            val items = if (ws.ups.isEmpty()) listOf("Больше уроков нет" to "") else ws.ups
-            rows.forEachIndexed { i, ids ->
-                val u = items.getOrNull(i)
-                if (u == null) {
-                    rv.setViewVisibility(ids[0], View.INVISIBLE)
-                } else {
-                    rv.setViewVisibility(ids[0], View.VISIBLE)
-                    txt(ids[1], Look.emoji(u.first), 15f, pal.text)
-                    txt(ids[2], u.first, fit(u.first, rightW, 13f, 10f, false), pal.text)
-                    txt(ids[3], u.second, 11f, pal.muted)
-                }
             }
 
             // Кнопка ИИ
