@@ -13,11 +13,15 @@ permissions:
 
 jobs:
   apply:
-    if: ${{ hashFiles('update.zip') != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check update.zip
+        id: chk
+        run: |
+          if [ -f update.zip ]; then echo "has=true" >> "$GITHUB_OUTPUT"; else echo "update.zip нет, делать нечего"; fi
       - name: Unpack update.zip
+        if: steps.chk.outputs.has == 'true'
         run: |
           rm -rf /tmp/upd && mkdir /tmp/upd
           unzip -q -o update.zip -d /tmp/upd
@@ -32,8 +36,9 @@ jobs:
             rm -f "$SRC/delete.txt"
           fi
           cp -a "$SRC"/. .
-          rm -f update.zip
+          rm -f update.zip delete.txt
       - name: Commit
+        if: steps.chk.outputs.has == 'true'
         run: |
           git config user.name "update-bot"
           git config user.email "update-bot@users.noreply.github.com"
@@ -41,6 +46,7 @@ jobs:
           git commit -m "Update from update.zip" || echo "nothing to commit"
           git push
       - name: Start build
+        if: steps.chk.outputs.has == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run build.yml --ref "${{ github.ref_name }}"
