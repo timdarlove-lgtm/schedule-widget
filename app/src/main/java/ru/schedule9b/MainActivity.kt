@@ -133,33 +133,13 @@ class MainActivity : Activity() {
         })
         col.addView(cameraButton(), 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP)
             .apply { bottomMargin = dp(8) })
-        // Вкладки: 1 — расписание, 2 — электронный дневник «Моя школа»
+        // Вкладки: 1 — расписание, 2 — калькулятор оценок
         val th = Themes.current(this)
         val sched = (0 until col.childCount).map { col.getChildAt(it) }
-        val grades = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = shape(CARD, 24)
-            setPadding(dp(20), dp(28), dp(20), dp(28))
-            gravity = Gravity.CENTER_HORIZONTAL
-            visibility = View.GONE
-        }
-        grades.addView(android.widget.ImageView(this).apply { setImageDrawable(IconDrawable("school", YEL)) },
-            LinearLayout.LayoutParams(dp(60), dp(60)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        grades.addView(tv("Моя школа", 24f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
-        grades.addView(tv("Электронный дневник Госуслуг", 15f, YEL, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
-        grades.addView(tv("Оценки, домашние задания, посещаемость и сообщения от учителей — прямо в приложении.",
-            14f, MUTED).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0) })
-        grades.addView(tv("Открыть дневник", 16f, CARD, true).apply {
-            gravity = Gravity.CENTER
-            background = shape(YEL, 14)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            setOnClickListener { startActivity(android.content.Intent(context, DiaryActivity::class.java)) }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(20) })
-        grades.addView(IconLabel(this, "lock", "Вход выполняется на сайте Госуслуг. Пароль приложение не видит и не хранит.",
-            12f, MUTED, bold = false).apply { setPadding(0, dp(14), 0, 0) })
+        val grades = GradesPanel(this).apply { visibility = View.GONE }
         col.addView(grades)
         val t1 = IconLabel(this, "calendar", "Расписание", 15f, SOFT).apply { setPadding(0, dp(12), 0, dp(12)) }
-        val t2 = IconLabel(this, "school", "Моя школа", 15f, SOFT).apply { setPadding(0, dp(12), 0, dp(12)) }
+        val t2 = IconLabel(this, "calc", "Оценки", 15f, SOFT).apply { setPadding(0, dp(12), 0, dp(12)) }
         fun select(i: Int) {
             sched.forEach { it.visibility = if (i == 0) View.VISIBLE else View.GONE }
             grades.visibility = if (i == 1) View.VISIBLE else View.GONE

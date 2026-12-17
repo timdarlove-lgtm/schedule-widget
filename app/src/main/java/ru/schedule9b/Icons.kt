@@ -12,6 +12,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -46,6 +47,8 @@ object Icons {
         "camera" to "R:3,7,21,19,3|C:12,13,3.2|P:M8.5 7L10 4.5H14L15.5 7",
         "file" to "P:M7 3H14L19 8V21H7Z|P:M14 3V8H19|P:M10 13H16|P:M10 16.5H16",
         "download" to "P:M12 4V15|P:M7 11L12 16L17 11|P:M5 20H19",
+        "calc" to "R:5,3,19,21,2|P:M8 7H16|P:M8 12H9|P:M12 12H13|P:M15 12H16|P:M8 16H9|P:M12 16H13|P:M15 16H16",
+        "close" to "P:M6 6L18 18|P:M18 6L6 18",
         "alert" to "C:12,12,9|P:M12 7V13|F:12,16.5,1.2"
     )
 
@@ -162,8 +165,8 @@ class IconLabel(
         label.textSize = sp
         if (bold) label.setTypeface(label.typeface, Typeface.BOLD)
         val px = (sp * 1.35f * d * 1.0f).toInt()
-        addView(icon, LayoutParams(px, px).apply { marginEnd = (8 * d).toInt() })
-        addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(icon, LinearLayout.LayoutParams(px, px).apply { marginEnd = (8 * d).toInt() })
+        addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setColor(color)
     }
 
