@@ -18,7 +18,9 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.time.DayOfWeek
 import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 class MainActivity : Activity() {
@@ -40,7 +42,12 @@ class MainActivity : Activity() {
     private val MUTED = Color.parseColor("#98A2C0")
     private val SOFT = Color.parseColor("#C9D0E6")
     private val YEL by lazy { Themes.current(this).accent }
-    private val SH = listOf("", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
+    private val SH = listOf("", "Пн", "Вт", "Ср", "Чт", "Пт")
+    private val FULL = listOf("", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница")
+    private lateinit var progTrack: LinearLayout
+    private lateinit var progFill: View
+
+    private fun withA(color: Int, a: Int) = (color and 0x00FFFFFF) or (a shl 24)
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -61,7 +68,7 @@ class MainActivity : Activity() {
         window.statusBarColor = BG
         window.navigationBarColor = BG
         val today = LocalDateTime.now().dayOfWeek.value
-        sel = if (today in 1..6) today else 1
+        sel = if (today in 1..5) today else 1
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -70,7 +77,11 @@ class MainActivity : Activity() {
 
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = shape(CARD, 24)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Themes.current(context).top, CARD)).apply {
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), withA(YEL, 90))
+            }
             setPadding(dp(20), dp(18), dp(20), dp(18))
         }
         kickerV = tv("", 13f, MUTED)
@@ -83,15 +94,22 @@ class MainActivity : Activity() {
         head.addView(kickerV)
         head.addView(mid)
         head.addView(nextV)
+        progFill = View(this).apply { background = shape(YEL, 3) }
+        progTrack = LinearLayout(this).apply {
+            weightSum = 1f
+            background = shape(withA(Color.WHITE, 36), 3)
+            visibility = View.GONE
+            addView(progFill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0f))
+        }
+        head.addView(progTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6))
+            .apply { topMargin = dp(14) })
         col.addView(head)
-        col.addView(tv("🤖 Спросить ИИ", 15f, SOFT, true).apply {
-            gravity = Gravity.CENTER
+        col.addView(IconLabel(this, "ai", "Спросить ИИ", 15f, SOFT).apply {
             background = shape(CHIP, 12)
             setPadding(0, dp(12), 0, dp(12))
             setOnClickListener { startActivity(android.content.Intent(context, AskActivity::class.java)) }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(12) })
-        col.addView(tv("⚙ Настройки", 15f, SOFT, true).apply {
-            gravity = Gravity.CENTER
+        col.addView(IconLabel(this, "gear", "Настройки", 15f, SOFT).apply {
             background = shape(CHIP, 12)
             setPadding(0, dp(12), 0, dp(12))
             setOnClickListener { settings() }
@@ -115,7 +133,7 @@ class MainActivity : Activity() {
         })
         col.addView(cameraButton(), 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP)
             .apply { bottomMargin = dp(8) })
-        // Вкладки: 1 — расписание, 2 — оценки (пока в разработке)
+        // Вкладки: 1 — расписание, 2 — электронный дневник «Моя школа»
         val th = Themes.current(this)
         val sched = (0 until col.childCount).map { col.getChildAt(it) }
         val grades = LinearLayout(this).apply {
@@ -125,19 +143,28 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
             visibility = View.GONE
         }
-        grades.addView(tv("📊", 44f, Color.WHITE).apply { gravity = Gravity.CENTER })
-        grades.addView(tv("Оценки", 24f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
-        grades.addView(tv("В разработке 🚧", 16f, YEL, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
-        grades.addView(tv("Здесь появятся оценки и средний балл по предметам. Подключение к школьному электронному дневнику готовится.",
+        grades.addView(android.widget.ImageView(this).apply { setImageDrawable(IconDrawable("school", YEL)) },
+            LinearLayout.LayoutParams(dp(60), dp(60)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        grades.addView(tv("Моя школа", 24f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
+        grades.addView(tv("Электронный дневник Госуслуг", 15f, YEL, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
+        grades.addView(tv("Оценки, домашние задания, посещаемость и сообщения от учителей — прямо в приложении.",
             14f, MUTED).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0) })
+        grades.addView(tv("Открыть дневник", 16f, CARD, true).apply {
+            gravity = Gravity.CENTER
+            background = shape(YEL, 14)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setOnClickListener { startActivity(android.content.Intent(context, DiaryActivity::class.java)) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(20) })
+        grades.addView(IconLabel(this, "lock", "Вход выполняется на сайте Госуслуг. Пароль приложение не видит и не хранит.",
+            12f, MUTED, bold = false).apply { setPadding(0, dp(14), 0, 0) })
         col.addView(grades)
-        val t1 = tv("📅 Расписание", 15f, SOFT, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(12)) }
-        val t2 = tv("📊 Оценки", 15f, SOFT, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(12)) }
+        val t1 = IconLabel(this, "calendar", "Расписание", 15f, SOFT).apply { setPadding(0, dp(12), 0, dp(12)) }
+        val t2 = IconLabel(this, "school", "Моя школа", 15f, SOFT).apply { setPadding(0, dp(12), 0, dp(12)) }
         fun select(i: Int) {
             sched.forEach { it.visibility = if (i == 0) View.VISIBLE else View.GONE }
             grades.visibility = if (i == 1) View.VISIBLE else View.GONE
-            t1.background = shape(if (i == 0) th.accent else CHIP, 14); t1.setTextColor(if (i == 0) th.card else SOFT)
-            t2.background = shape(if (i == 1) th.accent else CHIP, 14); t2.setTextColor(if (i == 1) th.card else SOFT)
+            t1.background = shape(if (i == 0) th.accent else CHIP, 14); t1.setColor(if (i == 0) th.card else SOFT)
+            t2.background = shape(if (i == 1) th.accent else CHIP, 14); t2.setColor(if (i == 1) th.card else SOFT)
         }
         t1.setOnClickListener { select(0) }
         t2.setOnClickListener { select(1) }
@@ -181,14 +208,25 @@ class MainActivity : Activity() {
 
     private fun drawChips() {
         chips.removeAllViews()
-        for (d in 1..6) {
+        val now = LocalDate.now()
+        var monday = now.with(DayOfWeek.MONDAY)
+        if (now.dayOfWeek.value >= 6) monday = monday.plusWeeks(1)
+        val todayDow = now.dayOfWeek.value
+        for (d in 1..5) {
             val on = d == sel
-            val t = tv(SH[d], 14f, if (on) CARD else MUTED, true).apply {
+            val isToday = d == todayDow
+            val date = monday.plusDays((d - 1).toLong())
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                background = shape(if (on) Color.WHITE else CHIP, 12)
+                background = shape(if (on) YEL else CHIP, 14).apply {
+                    if (isToday && !on) setStroke(dp(1), YEL)
+                }
                 setOnClickListener { sel = d; drawChips(); drawnKey = ""; update() }
             }
-            chips.addView(t, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+            cell.addView(tv(SH[d], 12f, if (on) CARD else MUTED, true).apply { gravity = Gravity.CENTER })
+            cell.addView(tv(date.dayOfMonth.toString(), 18f, if (on) CARD else Color.WHITE, true).apply { gravity = Gravity.CENTER })
+            chips.addView(cell, LinearLayout.LayoutParams(0, dp(58), 1f).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             })
         }
@@ -294,7 +332,7 @@ class MainActivity : Activity() {
         val look = card("ОФОРМЛЕНИЕ")
         look.addView(tv("Стиль", 16f, Color.WHITE), full(10))
         Themes.list.forEachIndexed { i, th ->
-            look.addView(tv(if (p.theme == i) "✓  ${th.name}" else th.name, 16f, th.accent, true).apply {
+            look.addView(tv(th.name, 16f, th.accent, true).apply {
                 setPadding(dp(16), dp(12), dp(16), dp(12))
                 background = shape(th.bg, 14).apply { setStroke(dp(if (p.theme == i) 2 else 1), th.accent) }
                 setOnClickListener {
@@ -379,6 +417,15 @@ class MainActivity : Activity() {
             cdV.text = fmt(Duration.between(now, st.countdownTo).seconds)
         } else cdV.visibility = View.GONE
 
+        if (st.cur >= 0) {
+            val (s0, e0) = Schedule.slots[st.cur]
+            val sec = now.toLocalTime().toSecondOfDay()
+            val f = ((sec - s0 * 60).toFloat() / ((e0 - s0) * 60)).coerceIn(0f, 1f)
+            val lp = progFill.layoutParams as LinearLayout.LayoutParams
+            if (lp.weight != f) { lp.weight = f; progFill.layoutParams = lp }
+            progTrack.visibility = View.VISIBLE
+        } else progTrack.visibility = View.GONE
+
         val key = "$sel|${st.cur}|${st.title}"
         if (key != drawnKey) {
             drawnKey = key
@@ -388,40 +435,61 @@ class MainActivity : Activity() {
 
     private fun drawList(now: LocalDateTime, cur: Int) {
         listBox.removeAllViews()
-        if (sel == 6) {
-            listBox.addView(tv("Суббота — Казарла 😄\nУроков нет", 16f, MUTED).apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(16), dp(32), dp(16), dp(32))
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP))
-            return
-        }
         val l = Schedule.days[sel]!!
         val isToday = sel == now.dayOfWeek.value
         val nowMin = now.hour * 60 + now.minute
+        val count = l.count { it.isNotEmpty() }
+        val last = l.indexOfLast { it.isNotEmpty() }
+        val head = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(6))
+        }
+        head.addView(tv(FULL[sel], 17f, Color.WHITE, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        val tail = if (last >= 0) "$count ур. · до ${Schedule.hm(Schedule.slots[last].second)}" else "уроков нет"
+        head.addView(tv(tail, 12f, MUTED))
+        listBox.addView(head)
+
         for (i in l.indices) {
             val (s, e) = Schedule.slots[i]
             val current = isToday && i == cur
             val past = isToday && !current && nowMin >= e
             val fg = if (current) CARD else Color.WHITE
+            val sub = if (current) CARD else MUTED
             val row = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(16), dp(12), dp(16), dp(12))
+                setPadding(dp(10), dp(10), dp(12), dp(10))
                 if (current) background = shape(YEL, 18)
                 alpha = if (past) 0.45f else 1f
             }
-            row.addView(tv("${i + 1}", 14f, if (current) CARD else MUTED, true),
-                LinearLayout.LayoutParams(dp(28), WRAP))
+            val ico = android.widget.ImageView(this).apply {
+                setImageDrawable(IconDrawable(Icons.forSubject(l[i]), if (current) CARD else YEL))
+                setPadding(dp(9), dp(9), dp(9), dp(9))
+                background = shape(if (current) withA(Color.BLACK, 40) else withA(YEL, 36), 14)
+            }
+            row.addView(ico, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) })
             val prefs = Prefs(this)
             val name = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            name.addView(tv(if (l[i].isEmpty()) "окно" else l[i], 16f, fg, true))
+            name.addView(tv(if (l[i].isEmpty()) "Окно" else l[i], 16f, fg, true))
+            name.addView(tv("${i + 1} урок · ${Schedule.hm(s)}–${Schedule.hm(e)}", 12f, sub))
             if (prefs.writeHw && l[i].isNotEmpty()) {
                 val hw = prefs.hw(l[i])
-                if (hw.isNotEmpty()) name.addView(tv("ДЗ: $hw", 13f, if (current) CARD else SOFT))
+                if (hw.isNotEmpty()) name.addView(tv("ДЗ: $hw", 13f, if (current) CARD else SOFT).apply { setPadding(0, dp(2), 0, 0) })
                 row.setOnClickListener { editHw(l[i]) }
             }
             row.addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
-            row.addView(tv("${Schedule.hm(s)}–${Schedule.hm(e)}", 13f, if (current) CARD else MUTED))
-            listBox.addView(row)
+            if (current) row.addView(tv("идёт", 12f, YEL, true).apply {
+                background = shape(CARD, 10)
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+            }) else if (past) row.addView(android.widget.ImageView(this).apply { setImageDrawable(IconDrawable("check", MUTED)) },
+                LinearLayout.LayoutParams(dp(20), dp(20)))
+            listBox.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP)
+                .apply { setMargins(dp(6), dp(2), dp(6), dp(2)) })
+            if (i < l.size - 1 && !current && !(isToday && i + 1 == cur)) {
+                listBox.addView(View(this).apply { setBackgroundColor(withA(Color.WHITE, 14)) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+                        .apply { setMargins(dp(70), 0, dp(18), 0) })
+            }
         }
+        listBox.addView(View(this), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)))
     }
 }

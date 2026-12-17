@@ -61,10 +61,7 @@ class OfflineActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(24), dp(16), dp(24))
         }
-        box.addView(TextView(this).apply {
-            text = "🤖 Офлайн ИИ (слабый)"; textSize = 26f; setTextColor(Color.WHITE)
-            setTypeface(typeface, Typeface.BOLD)
-        })
+        box.addView(IconLabel(this, "ai", "Офлайн ИИ (слабый)", 26f, Color.WHITE, start = true))
         setup = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(setup)
 
@@ -76,9 +73,9 @@ class OfflineActivity : Activity() {
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         val row = LinearLayout(this)
-        row.addView(btn("📷 Фото", th.chip, Color.WHITE) { camera() },
+        row.addView(iconBtn(this, "camera", "Фото", th.chip, Color.WHITE) { camera() },
             LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-        row.addView(btn("📎 Файл", th.chip, Color.WHITE) { pickContent() },
+        row.addView(iconBtn(this, "file", "Файл", th.chip, Color.WHITE) { pickContent() },
             LinearLayout.LayoutParams(0, -2, 1f))
         out = TextView(this).apply {
             textSize = 16f; setTextColor(Color.WHITE); setTextIsSelectable(true)
@@ -122,7 +119,7 @@ class OfflineActivity : Activity() {
                 text = "Для ответов без интернета нужна офлайн-модель (~550 МБ). Скачай один раз, лучше по Wi-Fi."
                 setTextColor(Color.parseColor("#C9D0E6")); textSize = 14f
             }, lp(12))
-            setup.addView(btn("⬇ Скачать офлайн ИИ", th.accent, th.card) { download() }, lp(8))
+            setup.addView(iconBtn(this, "download", "Скачать офлайн ИИ", th.accent, th.card) { download() }, lp(8))
             setup.addView(TextView(this).apply {
                 text = "У меня уже есть файл .task"; textSize = 13f
                 setTextColor(Color.parseColor("#98A2C0"))

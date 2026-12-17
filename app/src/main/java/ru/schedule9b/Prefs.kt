@@ -24,6 +24,10 @@ class Prefs(context: Context) {
         get() = p.getInt("size", 1)
         set(v) = p.edit().putInt("size", v).apply()
 
+    var diaryUrl: String
+        get() = p.getString("diaryUrl", "https://myschool.gosuslugi.ru") ?: "https://myschool.gosuslugi.ru"
+        set(v) = p.edit().putString("diaryUrl", v.trim()).apply()
+
     var aiKey: String
         get() = p.getString("aiKey", "") ?: ""
         set(v) = p.edit().putString("aiKey", v.trim()).apply()

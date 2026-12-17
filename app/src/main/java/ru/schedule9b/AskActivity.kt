@@ -83,16 +83,13 @@ class AskActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(24), dp(16), dp(24))
         }
-        box.addView(TextView(this).apply {
-            text = "🤖 ИИ для уроков"; textSize = 26f; setTextColor(Color.WHITE)
-            setTypeface(typeface, Typeface.BOLD)
-        })
+        box.addView(IconLabel(this, "ai", "ИИ для уроков", 26f, Color.WHITE, start = true))
 
         provBtn = btn("", th.chip, Color.WHITE) { chooseProv() }
         modelIn = field("Модель")
         keyIn = field("API-ключ").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
         keyLink = TextView(this).apply {
-            text = "Получить бесплатный ключ →"; textSize = 14f
+            text = "Получить бесплатный ключ"; textSize = 14f
             setTextColor(th.accent)
             setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(provs[cur].keyUrl))) }
         }
@@ -102,9 +99,9 @@ class AskActivity : Activity() {
         box.addView(keyLink, lp(8))
 
         val row = LinearLayout(this)
-        row.addView(btn("📷 Сфоткать", th.accent, th.card) { camera() },
+        row.addView(iconBtn(this, "camera", "Сфоткать", th.accent, th.card) { camera() },
             LinearLayout.LayoutParams(0, -2, 1.4f).apply { marginEnd = dp(6) })
-        row.addView(btn("📎 Файл", th.chip, Color.WHITE) { pickFile() },
+        row.addView(iconBtn(this, "file", "Файл", th.chip, Color.WHITE) { pickFile() },
             LinearLayout.LayoutParams(0, -2, 1f))
         box.addView(row, lp(14))
 
@@ -160,10 +157,10 @@ class AskActivity : Activity() {
 
     private fun loadProv() {
         val p = provs[cur]
-        provBtn.text = "ИИ: ${p.name}  ▾"
+        provBtn.text = "ИИ: ${p.name}"
         modelIn.setText(sp.getString("model$cur", p.defModel))
         keyIn.setText(sp.getString("key$cur", ""))
-        keyLink.text = if (cur == 0 || cur == 1) "Получить бесплатный ключ →" else "Получить ключ →"
+        keyLink.text = if (cur == 0 || cur == 1) "Получить бесплатный ключ" else "Получить ключ"
     }
 
     private fun saveProv() {

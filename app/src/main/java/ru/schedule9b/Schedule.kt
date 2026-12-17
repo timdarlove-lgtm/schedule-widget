@@ -71,7 +71,7 @@ object Schedule {
         if (dow >= 6) {
             return State(
                 if (dow == 6) "Суббота" else "Воскресенье",
-                if (dow == 6) "Казарла 😄" else "Выходной",
+                if (dow == 6) "Казарла" else "Выходной",
                 "Дальше: " + first(1), null, midnight, subj = firstSubj(1)
             )
         }
@@ -89,7 +89,7 @@ object Schedule {
         }
         if (sec >= slots[last].second * 60) {
             val nd = if (dow >= 5) 1 else dow + 1
-            return State("Сегодня всё", "Уроки закончились 🎉", "Дальше: " + first(nd), null, midnight, subj = firstSubj(nd))
+            return State("Сегодня всё", "Уроки закончились", "Дальше: " + first(nd), null, midnight, subj = firstSubj(nd))
         }
         for (i in 0..last) {
             val (s, e) = slots[i]
@@ -107,6 +107,6 @@ object Schedule {
                 return State(if (l[i].isNotEmpty()) "Перемена · до ${i + 1} урока" else "Перемена · до окна", title, "${l[nx]}, ${hm(slots[nx].first)}", at(s), at(s), subj = l[nx])
             }
         }
-        return State("Сегодня всё", "Уроки закончились 🎉", "", null, midnight)
+        return State("Сегодня всё", "Уроки закончились", "", null, midnight)
     }
 }

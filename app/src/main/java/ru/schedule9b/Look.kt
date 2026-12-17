@@ -38,7 +38,8 @@ object Look {
     // Фоны в том же порядке, что и Prefs.color
     val grads = listOf(
         "#2B4278" to "#101A33", "#2A2A33" to "#000000", "#5B3491" to "#1F1238", "#1D6650" to "#0A241D",
-        "#2A0A4A" to "#0B0614", "#3A0A14" to "#0E0A0D", "#2B1066" to "#0F0824", "#06200F" to "#020A05"
+        "#2A0A4A" to "#0B0614", "#3A0A14" to "#0E0A0D", "#2B1066" to "#0F0824", "#06200F" to "#020A05",
+        "#4A1942" to "#140A1A", "#0A3A5C" to "#050F1A", "#4A1A33" to "#150811", "#0C3B33" to "#04110F"
     )
 
     fun pal(theme: Int, accent: Int, fx: Int = Color.WHITE, particles: Int = 0): Pal {
@@ -100,29 +101,6 @@ object Look {
                 }
             }
             bmp
-        }
-    }
-
-    fun emoji(s: String): String {
-        val t = s.lowercase()
-        return when {
-            t.contains("окно") -> "☕"
-            t.contains("математ") || t.contains("геометр") || t.contains("алгебр") || t.contains("куб") -> "📐"
-            t.contains("русск") || t.contains("литер") -> "📖"
-            t.contains("англ") -> "🔤"
-            t.contains("физ-ра") || t.contains("физкульт") -> "🏃"
-            t.contains("физик") -> "⚡"
-            t.contains("хим") -> "🧪"
-            t.contains("биолог") -> "🧬"
-            t.contains("истор") || t.contains("общест") -> "🏛"
-            t.contains("географ") -> "🌍"
-            t.contains("информ") -> "💻"
-            t.contains("обзр") -> "🛡"
-            t.contains("труд") -> "🔧"
-            t.contains("проект") || t.contains("горизонт") -> "🎯"
-            t.contains("разговор") || t.contains("ком. мир") -> "💬"
-            t.contains("🎉") -> "🎉"
-            else -> "📚"
         }
     }
 
