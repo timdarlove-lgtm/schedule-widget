@@ -43,8 +43,7 @@ class AskActivity : Activity() {
         Prov("ChatGPT (платный)", "https://api.openai.com/v1", "gpt-4o-mini", true, "https://platform.openai.com/api-keys", false)
     )
 
-    private val SYS = "Ты решаешь школьные задания для 9 класса. Отвечай по-русски. " +
-        "Первой строкой напиши «Ответ: …», потом решение по шагам, кратко."
+    private val SYS = Ai.SYS
 
     private lateinit var th: Theme
     private lateinit var out: TextView
@@ -220,7 +219,7 @@ class AskActivity : Activity() {
                 val b64 = image?.let { encode(it) }
                 if (p.gemini) gemini(key, model, text, b64) else chat(p, key, model, text, b64)
             }.getOrElse { "Нет связи: ${it.message}" }
-            runOnUiThread { show(ans); ask.isEnabled = true }
+            runOnUiThread { show(Ai.pretty(ans)); ask.isEnabled = true }
         }
     }
 
@@ -297,7 +296,7 @@ class AskActivity : Activity() {
         return Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
     }
 
-    private fun show(t: String) {
+    private fun show(t: CharSequence) {
         out.text = t
         out.visibility = View.VISIBLE
     }

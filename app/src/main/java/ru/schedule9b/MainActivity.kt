@@ -115,6 +115,37 @@ class MainActivity : Activity() {
         })
         col.addView(cameraButton(), 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP)
             .apply { bottomMargin = dp(8) })
+        // Вкладки: 1 — расписание, 2 — оценки (пока в разработке)
+        val th = Themes.current(this)
+        val sched = (0 until col.childCount).map { col.getChildAt(it) }
+        val grades = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = shape(CARD, 24)
+            setPadding(dp(20), dp(28), dp(20), dp(28))
+            gravity = Gravity.CENTER_HORIZONTAL
+            visibility = View.GONE
+        }
+        grades.addView(tv("📊", 44f, Color.WHITE).apply { gravity = Gravity.CENTER })
+        grades.addView(tv("Оценки", 24f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
+        grades.addView(tv("В разработке 🚧", 16f, YEL, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
+        grades.addView(tv("Здесь появятся оценки и средний балл по предметам. Подключение к школьному электронному дневнику готовится.",
+            14f, MUTED).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0) })
+        col.addView(grades)
+        val t1 = tv("📅 Расписание", 15f, SOFT, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(12)) }
+        val t2 = tv("📊 Оценки", 15f, SOFT, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(12)) }
+        fun select(i: Int) {
+            sched.forEach { it.visibility = if (i == 0) View.VISIBLE else View.GONE }
+            grades.visibility = if (i == 1) View.VISIBLE else View.GONE
+            t1.background = shape(if (i == 0) th.accent else CHIP, 14); t1.setTextColor(if (i == 0) th.card else SOFT)
+            t2.background = shape(if (i == 1) th.accent else CHIP, 14); t2.setTextColor(if (i == 1) th.card else SOFT)
+        }
+        t1.setOnClickListener { select(0) }
+        t2.setOnClickListener { select(1) }
+        val tabs = LinearLayout(this)
+        tabs.addView(t1, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
+        tabs.addView(t2, LinearLayout.LayoutParams(0, WRAP, 1f))
+        col.addView(tabs, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { bottomMargin = dp(12) })
+        select(0)
         setContentView(root)
         drawChips()
         if (intent.getBooleanExtra("settings", false)) {

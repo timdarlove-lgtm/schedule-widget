@@ -14,6 +14,7 @@ import android.view.View
 import android.widget.*
 import com.googlecode.tesseract.android.TessBaseAPI
 import java.io.File
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
 // mode: "schedule" — расписание, "hw" — домашнее задание
@@ -23,6 +24,8 @@ class ScanActivity : Activity() {
     private lateinit var status: TextView
     private var photo: Uri? = null
     private var hwMode = false
+    private var aiWeek: MutableMap<Int, List<String>>? = null
+    private var aiHw: List<Pair<String, String>>? = null
     private val dayNames = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница")
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,8 +73,9 @@ class ScanActivity : Activity() {
             override fun onItemSelected(a: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 // не затираем текст, если день не менялся
                 if (pos == last) return
+                aiWeek?.let { w -> if (last != -1) w[last + 1] = lessonsOf(input.text.toString()) }
                 if (last != -1 || input.text.isEmpty())
-                    input.setText(Schedule.days[pos + 1]!!.joinToString("\n") { it.ifEmpty { "-" } })
+                    input.setText((aiWeek?.get(pos + 1) ?: Schedule.days[pos + 1]!!).joinToString("\n") { it.ifEmpty { "-" } })
                 last = pos
             }
             override fun onNothingSelected(a: AdapterView<*>?) {}
@@ -110,10 +114,14 @@ class ScanActivity : Activity() {
             val text = runCatching {
                 if (contentResolver.getType(uri) == "text/plain")
                     contentResolver.openInputStream(uri)!!.use { it.reader().readText() }
-                else recognize(load(uri))
+                else {
+                    val ai = Ai.config(this)
+                    if (ai != null) runCatching { aiScan(ai, uri) }.getOrElse { recognizeFallback(uri, it) }
+                    else recognize(load(uri))
+                }
             }
             runOnUiThread {
-                val t = text.getOrNull()?.let { clean(it) }
+                val t = text.getOrNull()?.let { if (aiWeek != null || aiHw != null) it else clean(it) }
                 if (t.isNullOrEmpty()) status.text = "Не получилось прочитать. Сфоткай ровнее и ближе."
                 else {
                     status.text = "Проверь текст и исправь ошибки."
@@ -121,6 +129,62 @@ class ScanActivity : Activity() {
                     if (hwMode) guessSubject(t)
                 }
             }
+        }
+    }
+
+    private fun recognizeFallback(uri: Uri, e: Throwable): String {
+        runOnUiThread { status.text = "ИИ не ответил (${e.message?.take(80)}), читаю по-старому…" }
+        return recognize(load(uri))
+    }
+
+    private fun lessonsOf(t: String) = t.lines().map { it.trim().let { s -> if (s == "-") "" else s } }
+        .dropLastWhile { it.isEmpty() }.take(Schedule.slots.size)
+
+    private fun subjectsList() = Schedule.days.values.flatten().filter { it.isNotEmpty() }.distinct()
+
+    // Фото целиком уходит в ИИ: он сам разбирает дни, уроки и предметы
+    private fun aiScan(ai: Ai.Config, uri: Uri): String {
+        val img = Ai.encode(this, uri)
+        if (!hwMode) {
+            val r = Ai.call(ai,
+                "Ты читаешь фото школьного расписания. Верни ТОЛЬКО JSON без пояснений.",
+                "На фото расписание уроков. Верни JSON вида {\"1\":[...],\"2\":[...],\"3\":[...],\"4\":[...],\"5\":[...]}. " +
+                    "Ключ — день недели (1 понедельник … 5 пятница), значение — список уроков сверху вниз, только названия, " +
+                    "без номеров и времени. Если урока нет (окно) — \"-\". Исправь опечатки. " +
+                    "Названия бери из этого списка, если подходят: ${subjectsList().joinToString(", ")}.", img)
+            val j = Ai.json(r)
+            val week = mutableMapOf<Int, List<String>>()
+            for (d in 1..5) {
+                val a = j.optJSONArray("$d") ?: continue
+                week[d] = (0 until a.length()).map { a.getString(it).trim().let { s -> if (s == "-" || s.equals("окно", true)) "" else s } }
+                    .dropLastWhile { it.isEmpty() }.take(Schedule.slots.size)
+            }
+            require(week.isNotEmpty()) { "расписание не найдено" }
+            aiWeek = week
+            runOnUiThread {
+                status.text = "Распознал дни: ${week.keys.sorted().joinToString(", ") { dayNames[it - 1] }}. " +
+                    "Проверь, листай дни сверху, потом «Сохранить» — сохранятся все дни."
+            }
+            return (week[choice.selectedItemPosition + 1] ?: emptyList()).joinToString("\n") { it.ifEmpty { "-" } }
+        } else {
+            val r = Ai.call(ai,
+                "Ты читаешь фото записи домашнего задания. Верни ТОЛЬКО JSON без пояснений.",
+                "На фото домашнее задание. Верни JSON вида {\"items\":[{\"subject\":\"...\",\"text\":\"...\"}]}. " +
+                    "subject — предмет, выбери из списка: ${subjectsList().joinToString(", ")}. " +
+                    "text — само задание кратко и понятно. Каждый предмет отдельным элементом.", img)
+            val arr = Ai.json(r).getJSONArray("items")
+            val items = (0 until arr.length()).map { arr.getJSONObject(it) }
+                .map { it.optString("subject").trim() to it.optString("text").trim() }
+                .filter { it.second.isNotEmpty() }
+            require(items.isNotEmpty()) { "задание не найдено" }
+            aiHw = items
+            val first = items[0]
+            runOnUiThread {
+                guessSubject(first.first)
+                status.text = if (items.size > 1) "Нашёл ДЗ по предметам: ${items.joinToString(", ") { it.first }}. «Сохранить» запишет всё."
+                    else "Проверь предмет и текст, потом сохрани."
+            }
+            return if (items.size > 1) items.joinToString("\n") { "${it.first}: ${it.second}" } else first.second
         }
     }
 
@@ -175,17 +239,29 @@ class ScanActivity : Activity() {
         val text = input.text.toString().trim()
         if (hwMode) {
             val prefs = Prefs(this)
-            prefs.setHw(choice.selectedItem.toString(), text)
+            val many = aiHw
+            if (many != null && many.size > 1) {
+                val all = subjectsList()
+                many.forEach { (subj, t) ->
+                    val name = all.firstOrNull { it.equals(subj, true) } ?: all.firstOrNull { it.lowercase().take(5) in subj.lowercase() } ?: subj
+                    prefs.setHw(name, t)
+                }
+            } else prefs.setHw(choice.selectedItem.toString(), text)
             prefs.writeHw = true
             prefs.showHw = true
         } else {
-            val lessons = text.lines().map { it.trim().let { s -> if (s == "-") "" else s } }
-                .dropLastWhile { it.isEmpty() }.take(Schedule.slots.size)
-            if (lessons.all { it.isEmpty() }) {
-                status.text = "Нужен хотя бы один урок."
-                return
+            val lessons = lessonsOf(text)
+            val week = aiWeek
+            if (week != null) {
+                week[choice.selectedItemPosition + 1] = lessons
+                week.forEach { (d, l) -> if (l.any { it.isNotEmpty() }) Schedule.save(this, d, l) }
+            } else {
+                if (lessons.all { it.isEmpty() }) {
+                    status.text = "Нужен хотя бы один урок."
+                    return
+                }
+                Schedule.save(this, choice.selectedItemPosition + 1, lessons)
             }
-            Schedule.save(this, choice.selectedItemPosition + 1, lessons)
         }
         ScheduleWidget.refresh(this)
         Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show()
