@@ -31,7 +31,7 @@ class GradesPanel(private val act: Activity) : LinearLayout(act) {
     private val sp = act.getSharedPreferences("grades", Context.MODE_PRIVATE)
     private val MUTED = Color.parseColor("#98A2C0")
     private val SOFT = Color.parseColor("#C9D0E6")
-    private val WRAP = ViewGroup.ViewGroup.LayoutParams.WRAP_CONTENT
+    private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 
     private var grade = 5
