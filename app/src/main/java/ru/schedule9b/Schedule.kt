@@ -17,17 +17,22 @@ object Schedule {
         private set
 
     // 1 = понедельник ... 5 = пятница. Пустая строка = окно.
-    // При первой установке расписания нет: человек вводит его сам (по фото или вручную).
-    private val empty: Map<Int, List<String>> = (1..5).associateWith { emptyList<String>() }
+    private val defaults: Map<Int, List<String>> = mapOf(
+        1 to listOf("Разговор о важном / БДК", "Русский язык", "Физика", "ОБЗР", "Математика", "Литература", "Физ-ра", "Вел. дост. Куб", "Ком. мир"),
+        2 to listOf("Английский язык", "Химия", "Литература", "Математика", "История", "Математика", "География", "", "ТКК"),
+        3 to listOf("Математика", "Биология", "Информатика", "Физика", "Обществознание", "Английский язык", "Проектная", "История и сов."),
+        4 to listOf("Русский язык", "Биология", "Литература", "Химия", "История", "Математика", "Физ-ра", "Россия — мои горизонты"),
+        5 to listOf("Труды", "География", "Физика", "Русский язык", "Английский язык", "Математика", "Физ-ра", "Практикум по геометрии")
+    )
 
-    var days: Map<Int, List<String>> = empty
+    var days: Map<Int, List<String>> = defaults
         private set
 
     fun load(context: android.content.Context) {
         val p = context.getSharedPreferences("schedule", android.content.Context.MODE_PRIVATE)
         slots = p.getString("slots", null)?.let { parseSlots(it) } ?: defaultSlots
-        days = empty.mapValues { (d, _) ->
-            (p.getString("day$d", null)?.split("\n") ?: emptyList()).take(slots.size)
+        days = defaults.mapValues { (d, list) ->
+            (p.getString("day$d", null)?.split("\n") ?: list).take(slots.size)
         }
     }
 
