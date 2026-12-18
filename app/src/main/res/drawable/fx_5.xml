@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animation-list xmlns:android="http://schemas.android.com/apk/res/android" android:oneshot="false">
+    <item android:drawable="@drawable/fx5_00" android:duration="50" />
+    <item android:drawable="@drawable/fx5_01" android:duration="50" />
+    <item android:drawable="@drawable/fx5_02" android:duration="50" />
+    <item android:drawable="@drawable/fx5_03" android:duration="50" />
+    <item android:drawable="@drawable/fx5_04" android:duration="50" />
+    <item android:drawable="@drawable/fx5_05" android:duration="50" />
+    <item android:drawable="@drawable/fx5_06" android:duration="50" />
+    <item android:drawable="@drawable/fx5_07" android:duration="50" />
+    <item android:drawable="@drawable/fx5_08" android:duration="50" />
+    <item android:drawable="@drawable/fx5_09" android:duration="50" />
+    <item android:drawable="@drawable/fx5_10" android:duration="50" />
+    <item android:drawable="@drawable/fx5_11" android:duration="50" />
+    <item android:drawable="@drawable/fx5_12" android:duration="50" />
+    <item android:drawable="@drawable/fx5_13" android:duration="50" />
+    <item android:drawable="@drawable/fx5_14" android:duration="50" />
+    <item android:drawable="@drawable/fx5_15" android:duration="50" />
+    <item android:drawable="@drawable/fx5_16" android:duration="50" />
+    <item android:drawable="@drawable/fx5_17" android:duration="50" />
+    <item android:drawable="@drawable/fx5_18" android:duration="50" />
+    <item android:drawable="@drawable/fx5_19" android:duration="50" />
+    <item android:drawable="@drawable/fx5_20" android:duration="50" />
+    <item android:drawable="@drawable/fx5_21" android:duration="50" />
+    <item android:drawable="@drawable/fx5_22" android:duration="50" />
+    <item android:drawable="@drawable/fx5_23" android:duration="50" />
+    <item android:drawable="@drawable/fx5_24" android:duration="50" />
+    <item android:drawable="@drawable/fx5_25" android:duration="50" />
+    <item android:drawable="@drawable/fx5_26" android:duration="50" />
+    <item android:drawable="@drawable/fx5_27" android:duration="50" />
+    <item android:drawable="@drawable/fx5_28" android:duration="50" />
+    <item android:drawable="@drawable/fx5_29" android:duration="50" />
+    <item android:drawable="@drawable/fx5_30" android:duration="50" />
+    <item android:drawable="@drawable/fx5_31" android:duration="50" />
+    <item android:drawable="@drawable/fx5_32" android:duration="50" />
+    <item android:drawable="@drawable/fx5_33" android:duration="50" />
+    <item android:drawable="@drawable/fx5_34" android:duration="50" />
+    <item android:drawable="@drawable/fx5_35" android:duration="50" />
+    <item android:drawable="@drawable/fx5_36" android:duration="50" />
+    <item android:drawable="@drawable/fx5_37" android:duration="50" />
+    <item android:drawable="@drawable/fx5_38" android:duration="50" />
+    <item android:drawable="@drawable/fx5_39" android:duration="50" />
+</animation-list>

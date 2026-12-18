@@ -36,16 +36,26 @@ class WState(
 
 object Look {
     // Фоны в том же порядке, что и Prefs.color
-    val grads = listOf(
-        "#2B4278" to "#101A33", "#2A2A33" to "#000000", "#5B3491" to "#1F1238", "#1D6650" to "#0A241D",
-        "#2A0A4A" to "#0B0614", "#3A0A14" to "#0E0A0D", "#2B1066" to "#0F0824", "#06200F" to "#020A05",
-        "#4A1942" to "#140A1A", "#0A3A5C" to "#050F1A", "#4A1A33" to "#150811", "#0C3B33" to "#04110F"
+    // 0–3 базовые цвета, дальше цвета тем (тема i → индекс i + 3), в конце дополнительные цвета
+    private val base = listOf("#2B4278" to "#101A33", "#2A2A33" to "#000000", "#5B3491" to "#1F1238", "#1D6650" to "#0A241D")
+    private val baseNames = listOf("Синий", "Чёрный", "Фиолетовый", "Зелёный")
+    private val extra = listOf(
+        "#5C1A2B" to "#1A080E", "#2C2F7A" to "#0E1030", "#0F6A6A" to "#051F20", "#8A4A12" to "#2A1505",
+        "#7A1F4F" to "#250A18", "#3C424F" to "#14171C", "#4A5A1E" to "#14190A", "#2F6FA8" to "#0E2236"
     )
+    private val extraNames = listOf("Бордо", "Индиго", "Бирюза", "Оранжевый", "Малиновый", "Серый", "Олива", "Голубой")
+
+    val grads: List<Pair<Int, Int>> by lazy {
+        base.map { Color.parseColor(it.first) to Color.parseColor(it.second) } +
+            Themes.list.drop(1).map { it.top to it.bg } +
+            extra.map { Color.parseColor(it.first) to Color.parseColor(it.second) }
+    }
+    val gradNames: List<String> by lazy { baseNames + Themes.list.drop(1).map { it.name } + extraNames }
 
     fun pal(theme: Int, accent: Int, fx: Int = Color.WHITE, particles: Int = 0): Pal {
         val g = grads[theme.coerceIn(0, grads.size - 1)]
         return Pal(
-            Color.parseColor(g.first), Color.parseColor(g.second),
+            g.first, g.second,
             Color.BLACK, 90, Color.WHITE, Color.parseColor("#A8B1CE"), accent, fx, particles
         )
     }
@@ -146,8 +156,8 @@ object Look {
         }
 
         // Уроки закончились или выходной: показываем следующий учебный день
-        val nd = if (dow >= 5) 1 else dow + 1
-        addDay(nd, 0, true)
+        val nd = if (dow >= 6) Schedule.nextDayWith(0) else Schedule.nextDayWith(dow)
+        if (nd > 0) addDay(nd, 0, true)
         return WState(st.kicker, st.subj, st.title, "", "", ups)
     }
 }

@@ -53,7 +53,7 @@ class ScanActivity : Activity() {
         status = TextView(this).apply {
             textSize = 16f
             text = if (hwMode) "Сфоткай ДЗ, проверь текст и предмет, потом сохрани."
-                else "Выбери день. Один урок на строку, лишние строки удали. Окно — это «-». Фоткай по одному дню."
+                else "Выбери день и впиши уроки: один урок на строку, например «Математика». Окно — это «-». Или сфоткай расписание: распознаю сам."
         }
         box.addView(status)
         button("Сфоткать") { camera() }
@@ -81,7 +81,7 @@ class ScanActivity : Activity() {
             override fun onNothingSelected(a: AdapterView<*>?) {}
         }
         button("Сохранить") { save() }
-        if (hwMode && savedInstanceState == null) camera()
+        if ((hwMode || intent.getBooleanExtra("camera", false)) && savedInstanceState == null) camera()
         setContentView(ScrollView(this).apply {
             isFillViewport = true
             addView(box)

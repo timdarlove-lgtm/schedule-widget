@@ -58,13 +58,20 @@ class ScheduleWidget : AppWidgetProvider() {
             val ws = Look.wstate(now, st)
             val pal = Look.pal(Cfg.theme(c), Cfg.accent(c), Cfg.fx(c), Cfg.particles(c))
             val d = c.resources.displayMetrics.density
-            val cur = prefs.theme.coerceIn(0, 4)
-            val rv = RemoteViews(c.packageName, listOf(R.layout.widget_0, R.layout.widget_1, R.layout.widget_2, R.layout.widget_3, R.layout.widget_4)[cur])
+            val idx = prefs.theme.coerceIn(0, Themes.list.size - 1)
+            // у первых пяти тем свои цветные частицы, у остальных белые, их красит код
+            val layout = if (idx <= 4) listOf(R.layout.widget_0, R.layout.widget_1, R.layout.widget_2, R.layout.widget_3, R.layout.widget_4)[idx]
+            else when (Cfg.particles(c)) { 1 -> R.layout.widget_5; 2 -> R.layout.widget_6; 3 -> R.layout.widget_7; else -> R.layout.widget_0 }
+            val rv = RemoteViews(c.packageName, layout)
 
             rv.setImageViewBitmap(R.id.bg, Look.render(c, w, h, Cfg.radius(c) * d * scale, max(2f, 1.5f * d * scale), pal))
             // Падающие частицы темы: покадровая анимация крутится прямо в лаунчере
             // частицы подгружаются только если включены (иначе лаунчер не тратит память)
-            if (prefs.snow) rv.setViewVisibility(R.id.fxstub, View.VISIBLE)
+            if (prefs.snow) {
+                rv.setViewVisibility(R.id.fxstub, View.VISIBLE)
+                if (idx > 4 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                    rv.setColorStateList(R.id.fx, "setIndeterminateTintList", android.content.res.ColorStateList.valueOf(Cfg.fx(c)))
+            }
 
             val k = listOf(0.85f, 1f, 1.1f)[prefs.size.coerceIn(0, 2)]
             fun txt(id: Int, s: String, sp: Float, color: Int) {
@@ -73,9 +80,22 @@ class ScheduleWidget : AppWidgetProvider() {
                 rv.setTextColor(id, color)
             }
             // длинное слово заголовка должно помещаться целиком
-            val availDp = w / (d * scale) - 54f
+            val availDp = w / (d * scale) - 54f - 38f
             val longest = st.title.split(" ", "/").maxOfOrNull { it.length } ?: 1
             val titleSp = (availDp / (0.62f * k * max(longest, 1))).coerceIn(13f, 22f)
+
+            // иконка предмета (та же, что в приложении)
+            val kind = when {
+                st.title == "Окно" -> "coffee"
+                st.subj.isNotEmpty() -> Icons.forSubject(st.subj)
+                else -> null
+            }
+            if (kind != null) {
+                val bmp = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+                IconDrawable(kind, pal.accent).apply { setBounds(0, 0, 96, 96); draw(android.graphics.Canvas(bmp)) }
+                rv.setImageViewBitmap(R.id.icon, bmp)
+                rv.setViewVisibility(R.id.icon, View.VISIBLE)
+            } else rv.setViewVisibility(R.id.icon, View.GONE)
 
             txt(R.id.kicker, st.kicker, 11f, pal.muted)
             txt(R.id.title, st.title, titleSp, pal.text)

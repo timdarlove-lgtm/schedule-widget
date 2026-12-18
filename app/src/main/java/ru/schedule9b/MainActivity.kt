@@ -104,16 +104,23 @@ class MainActivity : Activity() {
         head.addView(progTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6))
             .apply { topMargin = dp(14) })
         col.addView(head)
-        col.addView(IconLabel(this, "ai", "Спросить ИИ", 15f, SOFT).apply {
+        val btnRow = LinearLayout(this)
+        btnRow.addView(IconLabel(this, "ai", "Спросить ИИ", 14f, SOFT).apply {
             background = shape(CHIP, 12)
             setPadding(0, dp(12), 0, dp(12))
             setOnClickListener { startActivity(android.content.Intent(context, AskActivity::class.java)) }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(12) })
+        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
+        btnRow.addView(IconLabel(this, "sigma", "Справочник", 14f, SOFT).apply {
+            background = shape(CHIP, 12)
+            setPadding(0, dp(12), 0, dp(12))
+            setOnClickListener { startActivity(android.content.Intent(context, ReferenceActivity::class.java)) }
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        col.addView(btnRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(12) })
         col.addView(IconLabel(this, "gear", "Настройки", 15f, SOFT).apply {
             background = shape(CHIP, 12)
             setPadding(0, dp(12), 0, dp(12))
             setOnClickListener { settings() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(12) })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(8) })
 
         chips = LinearLayout(this).apply { setPadding(0, dp(16), 0, dp(12)) }
         col.addView(chips)
@@ -306,42 +313,66 @@ class MainActivity : Activity() {
                 startActivity(android.content.Intent(context, ScanActivity::class.java).putExtra("mode", "schedule"))
             }
         }, full(10))
+        study.addView(tv("Время звонков", 16f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            background = shape(CHIP, 14)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setOnClickListener { bellsDialog() }
+        }, full(10))
         toggle(study, "Записывать ДЗ (нажми на урок)", p.writeHw) { p.writeHw = it }
         toggle(study, "ДЗ в виджете", p.showHw) { p.showHw = it }
 
         val look = card("ОФОРМЛЕНИЕ")
         look.addView(tv("Стиль", 16f, Color.WHITE), full(10))
-        Themes.list.forEachIndexed { i, th ->
-            look.addView(tv(th.name, 16f, th.accent, true).apply {
-                setPadding(dp(16), dp(12), dp(16), dp(12))
-                background = shape(th.bg, 14).apply { setStroke(dp(if (p.theme == i) 2 else 1), th.accent) }
-                setOnClickListener {
-                    p.theme = i
-                    // цвет виджета меняется вместе со стилем
-                    p.color = if (i == 0) 0 else i + 3
-                    ScheduleWidget.refresh(context)
-                    dialog.dismiss()
-                    this@MainActivity.intent.putExtra("settings", true)
-                    recreate()
-                }
-            }, full(8))
+        for (r in Themes.list.indices step 2) {
+            val row = LinearLayout(this)
+            for (i in r until minOf(r + 2, Themes.list.size)) {
+                val th = Themes.list[i]
+                row.addView(tv(th.name, 15f, th.accent, true).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(th.top, th.bg)).apply {
+                        cornerRadius = dp(14).toFloat()
+                        setStroke(dp(if (p.theme == i) 3 else 1), if (p.theme == i) th.accent else withA(th.accent, 90))
+                    }
+                    setOnClickListener {
+                        p.theme = i
+                        // цвет виджета меняется вместе со стилем
+                        p.color = if (i == 0) 0 else i + 3
+                        ScheduleWidget.refresh(context)
+                        dialog.dismiss()
+                        this@MainActivity.intent.putExtra("settings", true)
+                        recreate()
+                    }
+                }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(8) })
+            }
+            if (r + 1 >= Themes.list.size) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            look.addView(row, full(8))
         }
-        look.addView(tv("Цвет виджета", 16f, Color.WHITE), full(10))
-        val colors = LinearLayout(this)
+        look.addView(tv("Цвет виджета", 16f, Color.WHITE), full(16))
+        val colors = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun drawColors() {
             colors.removeAllViews()
-            listOf("#2B4278", "#000000", "#5B3491", "#1D6650").forEachIndexed { i, hex ->
-                colors.addView(View(this).apply {
-                    contentDescription = listOf("Синий", "Чёрный", "Фиолетовый", "Зелёный")[i]
-                    background = shape(Color.parseColor(hex), 24).apply {
-                        setStroke(dp(if (p.color == i) 3 else 1), if (p.color == i) YEL else MUTED)
-                    }
-                    setOnClickListener { p.color = i; drawColors(); changed() }
-                }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(14) })
+            val per = 6
+            for (r in Look.grads.indices step per) {
+                val row = LinearLayout(this)
+                for (i in r until minOf(r + per, Look.grads.size)) {
+                    row.addView(View(this).apply {
+                        contentDescription = Look.gradNames[i]
+                        background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                            intArrayOf(Look.grads[i].first, Look.grads[i].second)).apply {
+                            cornerRadius = dp(14).toFloat()
+                            setStroke(dp(if (p.color == i) 3 else 1), if (p.color == i) YEL else MUTED)
+                        }
+                        setOnClickListener { p.color = i; drawColors(); changed() }
+                    }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+                }
+                for (k in 0 until per - (minOf(r + per, Look.grads.size) - r)) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                colors.addView(row)
             }
         }
         drawColors()
-        look.addView(colors, full(10))
+        look.addView(colors, full(8))
         look.addView(tv("Размер текста", 16f, Color.WHITE), full(16))
         val sizes = LinearLayout(this)
         fun drawSizes() {
@@ -373,6 +404,27 @@ class MainActivity : Activity() {
         dialog.window?.statusBarColor = BG
         dialog.window?.navigationBarColor = BG
         dialog.show()
+    }
+
+    private fun bellsDialog() {
+        Schedule.load(this)
+        val input = EditText(this).apply {
+            setText(Schedule.slotsText())
+            minLines = 8
+            gravity = Gravity.TOP
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Время звонков")
+            .setMessage("Один урок на строку: 08:15-08:55")
+            .setView(input)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val list = Schedule.parseSlots(input.text.toString())
+                if (list == null) android.widget.Toast.makeText(this, "Не получилось: проверь формат и порядок времени", android.widget.Toast.LENGTH_LONG).show()
+                else { Schedule.saveSlots(this, list); changed() }
+            }
+            .setNeutralButton("Сбросить") { _, _ -> Schedule.saveSlots(this, null); changed() }
+            .setNegativeButton("Отмена", null).show()
     }
 
     private fun editHw(subject: String) {
@@ -413,8 +465,33 @@ class MainActivity : Activity() {
         }
     }
 
+    // Первый запуск: расписания ещё нет, человек вводит его сам
+    private fun drawOnboarding() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(22), dp(20), dp(22))
+        }
+        box.addView(android.widget.ImageView(this).apply { setImageDrawable(IconDrawable("calendar", YEL)) },
+            LinearLayout.LayoutParams(dp(52), dp(52)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        box.addView(tv("Настрой расписание", 22f, Color.WHITE, true).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(12) })
+        box.addView(tv("Сфоткай расписание из дневника или школьного сайта, я распознаю уроки. Или введи их вручную.",
+            14f, MUTED).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(8) })
+        fun go(camera: Boolean) = startActivity(android.content.Intent(this, ScanActivity::class.java)
+            .putExtra("mode", "schedule").putExtra("camera", camera))
+        box.addView(iconBtn(this, "camera", "Сфоткать расписание", YEL, CARD) { go(true) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(18) })
+        box.addView(iconBtn(this, "file", "Ввести вручную", CHIP, Color.WHITE) { go(false) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(10) })
+        box.addView(tv("Время звонков можно поменять в «Настройки → Время звонков».", 12f, MUTED).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = dp(14) })
+        listBox.addView(box)
+    }
+
     private fun drawList(now: LocalDateTime, cur: Int) {
         listBox.removeAllViews()
+        if (Schedule.isEmpty) { drawOnboarding(); return }
         val l = Schedule.days[sel]!!
         val isToday = sel == now.dayOfWeek.value
         val nowMin = now.hour * 60 + now.minute
@@ -428,6 +505,10 @@ class MainActivity : Activity() {
         val tail = if (last >= 0) "$count ур. · до ${Schedule.hm(Schedule.slots[last].second)}" else "уроков нет"
         head.addView(tv(tail, 12f, MUTED))
         listBox.addView(head)
+        if (count == 0) {
+            listBox.addView(tv("В этот день уроков нет. Добавить их можно в «Настройки → Изменить расписание».", 14f, MUTED)
+                .apply { setPadding(dp(18), dp(6), dp(18), dp(18)) })
+        }
 
         for (i in l.indices) {
             val (s, e) = Schedule.slots[i]
@@ -442,7 +523,7 @@ class MainActivity : Activity() {
                 alpha = if (past) 0.45f else 1f
             }
             val ico = android.widget.ImageView(this).apply {
-                setImageDrawable(IconDrawable(Icons.forSubject(l[i]), if (current) CARD else YEL))
+                setImageDrawable(IconDrawable(Icons.forSubject(l[i]), if (current) Color.WHITE else YEL))
                 setPadding(dp(9), dp(9), dp(9), dp(9))
                 background = shape(if (current) withA(Color.BLACK, 40) else withA(YEL, 36), 14)
             }

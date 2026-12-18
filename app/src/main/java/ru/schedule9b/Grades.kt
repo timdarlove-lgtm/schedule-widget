@@ -73,7 +73,7 @@ class GradesPanel(private val act: Activity) : LinearLayout(act) {
     init {
         orientation = VERTICAL
         val all = subjects()
-        subject = sp.getString("subj", null)?.takeIf { it in all } ?: all.firstOrNull() ?: ""
+        subject = sp.getString("subj", null) ?: all.firstOrNull() ?: ""
         build()
     }
 
@@ -206,11 +206,25 @@ class GradesPanel(private val act: Activity) : LinearLayout(act) {
 
     private fun pickSubject() {
         val all = subjects()
+        val items = (all + "Другой предмет…").toTypedArray()
         AlertDialog.Builder(act).setTitle("Предмет")
-            .setItems(all.toTypedArray()) { _, i ->
-                subject = all[i]
-                sp.edit().putString("subj", subject).apply()
-                build()
+            .setItems(items) { _, i ->
+                if (i < all.size) {
+                    subject = all[i]
+                    sp.edit().putString("subj", subject).apply()
+                    build()
+                } else {
+                    val input = EditText(act).apply { hint = "Название предмета"; setSingleLine() }
+                    AlertDialog.Builder(act).setTitle("Свой предмет").setView(input)
+                        .setPositiveButton("Выбрать") { _, _ ->
+                            val n = input.text.toString().trim()
+                            if (n.isNotEmpty()) {
+                                subject = n
+                                sp.edit().putString("subj", subject).apply()
+                                build()
+                            }
+                        }.setNegativeButton("Отмена", null).show()
+                }
             }.show()
     }
 }
