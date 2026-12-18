@@ -322,6 +322,67 @@ class MainActivity : Activity() {
         toggle(study, "Записывать ДЗ (нажми на урок)", p.writeHw) { p.writeHw = it }
         toggle(study, "ДЗ в виджете", p.showHw) { p.showHw = it }
 
+        val upd = card("ОБНОВЛЕНИЕ")
+        upd.addView(tv("Версия ${BuildConfig.VERSION_NAME}", 14f, MUTED), full(10))
+        var found: Updater.Info? = null
+        val updBtn = tv("Проверить обновления", 16f, CARD, true).apply {
+            gravity = Gravity.CENTER
+            background = shape(YEL, 14)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        val updMsg = tv("", 13f, MUTED)
+        fun check() {
+            if (BuildConfig.REPO.isEmpty()) {
+                updMsg.text = "Обновление работает в версии, скачанной с GitHub"
+                return
+            }
+            updBtn.text = "Проверяю…"
+            Thread {
+                val r = Updater.latest()
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    when {
+                        r == null -> {
+                            found = null
+                            updBtn.text = "Проверить обновления"
+                            updMsg.text = "Не удалось проверить. Проверь интернет."
+                        }
+                        r.code > BuildConfig.VERSION_CODE -> {
+                            found = r
+                            updBtn.text = "Скачать и установить ${r.name}"
+                            updMsg.text = "Есть новая версия"
+                        }
+                        else -> {
+                            found = null
+                            updBtn.text = "Проверить обновления"
+                            updMsg.text = "У тебя последняя версия"
+                        }
+                    }
+                }
+            }.start()
+        }
+        updBtn.setOnClickListener {
+            val f = found
+            if (f == null) { check(); return@setOnClickListener }
+            if (!Updater.canInstall(this)) {
+                updMsg.text = "Разреши установку из Дневника, вернись и нажми снова"
+                Updater.askPermission(this)
+                return@setOnClickListener
+            }
+            updBtn.text = "Скачиваю…"
+            Thread {
+                val file = Updater.download(this, f.url) { pct -> runOnUiThread { updMsg.text = "Скачано $pct%" } }
+                runOnUiThread {
+                    updBtn.text = "Скачать и установить ${f.name}"
+                    if (file == null) updMsg.text = "Не удалось скачать. Попробуй ещё раз."
+                    else Updater.install(this, file)
+                }
+            }.start()
+        }
+        upd.addView(updBtn, full(10))
+        upd.addView(updMsg, full(8))
+        check()
+
         val look = card("ОФОРМЛЕНИЕ")
         look.addView(tv("Стиль", 16f, Color.WHITE), full(10))
         for (r in Themes.list.indices step 2) {
