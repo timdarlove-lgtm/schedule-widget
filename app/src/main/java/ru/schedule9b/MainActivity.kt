@@ -324,31 +324,37 @@ class MainActivity : Activity() {
 
         val look = card("ОФОРМЛЕНИЕ")
         look.addView(tv("Стиль", 16f, Color.WHITE), full(10))
-        for (r in Themes.list.indices step 2) {
-            val row = LinearLayout(this)
-            for (i in r until minOf(r + 2, Themes.list.size)) {
-                val th = Themes.list[i]
-                row.addView(tv(th.name, 15f, th.accent, true).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(14), dp(14), dp(14), dp(14))
-                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(th.top, th.bg)).apply {
-                        cornerRadius = dp(14).toFloat()
-                        setStroke(dp(if (p.theme == i) 3 else 1), if (p.theme == i) th.accent else withA(th.accent, 90))
-                    }
-                    setOnClickListener {
-                        p.theme = i
-                        // цвет виджета меняется вместе со стилем
-                        p.color = if (i == 0) 0 else i + 3
-                        ScheduleWidget.refresh(context)
-                        dialog.dismiss()
-                        this@MainActivity.intent.putExtra("settings", true)
-                        recreate()
-                    }
-                }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(8) })
+        fun tiles(from: Int, to: Int) {
+            for (r in from until to step 2) {
+                val row = LinearLayout(this)
+                for (i in r until minOf(r + 2, to)) {
+                    val th = Themes.list[i]
+                    row.addView(tv(th.name, 15f, th.accent, true).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(14), dp(14), dp(14), dp(14))
+                        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(th.top, th.bg)).apply {
+                            cornerRadius = dp(14).toFloat()
+                            setStroke(dp(if (p.theme == i) 3 else 1), if (p.theme == i) th.accent else withA(th.accent, 90))
+                        }
+                        setOnClickListener {
+                            p.theme = i
+                            // цвет виджета меняется вместе со стилем
+                            p.color = if (i == 0) 0 else i + 3
+                            ScheduleWidget.refresh(context)
+                            dialog.dismiss()
+                            this@MainActivity.intent.putExtra("settings", true)
+                            recreate()
+                        }
+                    }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(8) })
+                }
+                if (r + 1 >= to) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                look.addView(row, full(8))
             }
-            if (r + 1 >= Themes.list.size) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-            look.addView(row, full(8))
         }
+        val gang = Themes.gangStart
+        tiles(0, gang)
+        look.addView(tv("ПО-ПАЦАНСКИ", 13f, YEL, true), full(18))
+        tiles(gang, Themes.list.size)
         look.addView(tv("Цвет виджета", 16f, Color.WHITE), full(16))
         val colors = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun drawColors() {
