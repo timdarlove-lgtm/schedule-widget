@@ -4,11 +4,16 @@ plugins {
 }
 android {
     signingConfigs {
-        getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        create("release") {
+            storeFile = file("release.keystore")
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "dnevnik"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     namespace = "ru.schedule9b"
@@ -17,8 +22,8 @@ android {
         applicationId = "ru.dnevnik.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 30
-        versionName = "1.29"
+        versionCode = 31
+        versionName = "1.30"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
