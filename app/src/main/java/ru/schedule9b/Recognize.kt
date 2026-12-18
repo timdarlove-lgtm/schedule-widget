@@ -1,0 +1,700 @@
+package ru.schedule9b
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.media.ExifInterface
+import android.net.Uri
+import android.os.Build
+import com.googlecode.tesseract.android.TessBaseAPI
+import java.io.Closeable
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/** Названия школьных предметов: нечёткое сравнение, сокращения, исправление опечаток распознавания. */
+object Subjects {
+    private class Def(val name: String, val aliases: List<String>)
+
+    private val defs = listOf(
+        Def("Математика", listOf("матем", "мат")),
+        Def("Алгебра", listOf("алг")),
+        Def("Геометрия", listOf("геом")),
+        Def("Вероятность и статистика", listOf("вер и стат", "теория вероятностей")),
+        Def("Русский язык", listOf("рус яз", "русск яз", "русский", "рус")),
+        Def("Литература", listOf("лит", "лит-ра", "литер", "чтение", "литературное чтение")),
+        Def("Английский язык", listOf("англ яз", "англ", "английский", "иностранный язык", "ин яз")),
+        Def("Немецкий язык", listOf("нем яз", "немецкий")),
+        Def("Французский язык", listOf("франц", "французский")),
+        Def("История", listOf("ист", "история россии", "всеобщая история")),
+        Def("Обществознание", listOf("общ", "общество", "обществ")),
+        Def("География", listOf("геогр", "гео")),
+        Def("Биология", listOf("биол", "био")),
+        Def("Физика", emptyList()),
+        Def("Химия", listOf("хим")),
+        Def("Информатика", listOf("информ", "инф", "икт")),
+        Def("Физ-ра", listOf("физра", "физкультура", "физическая культура", "физ культура", "физвоспитание")),
+        Def("ОБЗР", listOf("обж", "основы безопасности и защиты родины", "основы безопасности жизнедеятельности")),
+        Def("Технология", listOf("технол", "труд", "трудовое обучение")),
+        Def("Музыка", listOf("муз")),
+        Def("ИЗО", listOf("изобразительное искусство", "рисование")),
+        Def("МХК", listOf("мировая художественная культура")),
+        Def("Окружающий мир", listOf("окр мир")),
+        Def("Разговоры о важном", listOf("разговор о важном", "разг о важном")),
+        Def("Россия — мои горизонты", listOf("россия мои горизонты", "мои горизонты", "россия мои гор")),
+        Def("Классный час", listOf("кл час", "классный")),
+        Def("Родной язык", listOf("родн яз", "родной")),
+        Def("Проектная деятельность", listOf("проект", "индивидуальный проект", "проектная")),
+        Def("Астрономия", listOf("астр")),
+        Def("Черчение", listOf("черч")),
+        Def("Факультатив", listOf("факульт")),
+        Def("Элективный курс", listOf("элективы", "электив"))
+    )
+
+    fun norm(s: String): String = s.lowercase().replace('ё', 'е').filter { it.isLetter() }
+
+    private val index: List<Pair<String, String>> by lazy {
+        defs.flatMap { d -> (d.aliases + d.name).map { norm(it) to d.name } }
+    }
+
+    fun lev(a: String, b: String): Int {
+        if (a == b) return 0
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i
+            for (j in 1..b.length) {
+                cur[j] = min(min(prev[j] + 1, cur[j - 1] + 1), prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            }
+            prev = cur
+        }
+        return prev[b.length]
+    }
+
+    fun sim(a: String, b: String): Double {
+        val m = max(a.length, b.length)
+        return if (m == 0) 1.0 else 1.0 - lev(a, b).toDouble() / m
+    }
+
+    class Match(val name: String, val score: Double)
+
+    private fun bestCanon(n: String): Match? {
+        var best: Match? = null
+        for ((cand, name) in index) {
+            var sc = sim(n, cand)
+            if (n.length >= 3 && cand.length > n.length && cand.startsWith(n) && n.length * 2 >= cand.length) sc = max(sc, 0.8)
+            val b = best
+            if (b == null || sc > b.score) best = Match(name, sc)
+        }
+        return best
+    }
+
+    /** known — предметы, которые уже есть у человека в расписании: их написание в приоритете. */
+    fun match(raw: String, known: List<String> = emptyList()): Match? {
+        val n = norm(raw)
+        if (n.length < 2) return null
+        val b = bestCanon(n) ?: return null
+        for (k in known) {
+            val kb = bestCanon(norm(k))
+            if (kb != null && kb.name == b.name && kb.score >= 0.85) return Match(k, b.score)
+        }
+        return b
+    }
+
+    /** Предмет в начале списка слов: лучше всего совпавшая группа из 1–3 слов. */
+    fun bestPrefix(toks: List<String>, known: List<String>, maxK: Int = 3): Pair<Match, Int>? {
+        var best: Pair<Match, Int>? = null
+        for (k in 1..min(maxK, toks.size)) {
+            val m = match(toks.take(k).joinToString(" "), known) ?: continue
+            val b = best
+            if (b == null || m.score > b.first.score + 1e-9) best = m to k
+        }
+        val b = best ?: return null
+        var k = b.second
+        while (k < toks.size && norm(toks[k]) in setOf("яз", "язык")) k++
+        return b.first to k
+    }
+
+    private val reTime = Regex("\\d{1,2}[:.]\\d{2}(\\s*[-–—]\\s*\\d{1,2}[:.]\\d{2})?")
+    private val reParen = Regex("\\([^)]*\\)")
+    private val reRoom = Regex("каб(инет)?\\.?\\s*\\d+[а-я]?", RegexOption.IGNORE_CASE)
+    private val reTeacher = Regex("[А-ЯЁ][а-яё]+\\s+[А-ЯЁ]\\.\\s?[А-ЯЁ]?\\.?")
+    private val reJunk = Regex("[|_\\[\\]{}~=<>]")
+    private val reLead = Regex("^[\\s\\d.)|:–—-]+")
+    private val reTail = Regex("\\s+\\d{1,3}[а-яА-Я]?$")
+    private val reSpaces = Regex("\\s+")
+
+    /** Убирает время, кабинеты, фамилии учителей, номера и мусорные знаки. */
+    fun cleanLesson(s: String): String {
+        var t = reTime.replace(s, " ")
+        t = reParen.replace(t, " ")
+        t = reRoom.replace(t, " ")
+        t = reTeacher.replace(t, " ")
+        t = reJunk.replace(t, " ")
+        t = reLead.replace(t, "")
+        t = reTail.replace(t, "")
+        t = reSpaces.replace(t, " ")
+        return t.trim { it in " .,;:-–—" }
+    }
+}
+
+/** Фото в текст: подготовка изображения, Tesseract, фильтр мусора. */
+object Ocr {
+    class Word(val text: String, val l: Int, val t: Int, val r: Int, val b: Int, val conf: Int) {
+        val cx: Float get() = (l + r) / 2f
+        val cy: Float get() = (t + b) / 2f
+        val h: Int get() = b - t
+    }
+
+    class Line(val words: MutableList<Word>, var cy: Float) {
+        fun text() = words.joinToString(" ") { it.text }
+    }
+
+    class Result(val text: String, val words: List<Word>, val conf: Int)
+
+    // ---------- загрузка фото с учётом поворота камеры ----------
+
+    fun loadBitmap(ctx: Context, uri: Uri, maxSide: Int): Bitmap {
+        if (Build.VERSION.SDK_INT >= 28) {
+            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, uri)) { d, info, _ ->
+                d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val big = max(info.size.width, info.size.height)
+                if (big > maxSide) d.setTargetSize(info.size.width * maxSide / big, info.size.height * maxSide / big)
+            }.copy(Bitmap.Config.ARGB_8888, false)
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+        val o = BitmapFactory.Options().apply { inSampleSize = sample }
+        var bmp = ctx.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o)!! }
+        val rot = runCatching {
+            ctx.contentResolver.openInputStream(uri)!!.use {
+                when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
+                    6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f
+                }
+            }
+        }.getOrDefault(0f)
+        if (rot != 0f) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(rot) }, true)
+        return bmp
+    }
+
+    // ---------- подготовка изображения ----------
+
+    fun rotate(b: Bitmap, deg: Float): Bitmap {
+        if (deg % 90f == 0f) {
+            return Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(deg) }, true)
+        }
+        val out = Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(Color.WHITE)
+        c.drawBitmap(b, Matrix().apply { postRotate(deg, b.width / 2f, b.height / 2f) }, Paint(Paint.FILTER_BITMAP_FLAG))
+        return out
+    }
+
+    /**
+     * Серый, выравнивание неровного света (деление на локальное среднее), контраст,
+     * поворот тёмных скриншотов в светлые, исправление наклона.
+     */
+    fun prepare(src: Bitmap): Bitmap {
+        val big = max(src.width, src.height)
+        val scale = when {
+            big > 2000 -> 2000f / big
+            big < 1400 -> min(2f, 1600f / big)
+            else -> 1f
+        }
+        val bmp = if (scale != 1f) Bitmap.createScaledBitmap(src, max(1, (src.width * scale).toInt()), max(1, (src.height * scale).toInt()), true) else src
+        val w = bmp.width
+        val h = bmp.height
+        val g = IntArray(w * h)
+        bmp.getPixels(g, 0, w, 0, 0, w, h)
+        var sum = 0L
+        for (i in g.indices) {
+            val c = g[i]
+            val v = (((c shr 16) and 255) * 299 + ((c shr 8) and 255) * 587 + (c and 255) * 114) / 1000
+            g[i] = v
+            sum += v
+        }
+        if (sum / g.size < 110) for (i in g.indices) g[i] = 255 - g[i]
+
+        val iw = w + 1
+        val integ = IntArray(iw * (h + 1))
+        for (y in 0 until h) {
+            var row = 0
+            for (x in 0 until w) {
+                row += g[y * w + x]
+                integ[(y + 1) * iw + x + 1] = integ[y * iw + x + 1] + row
+            }
+        }
+        val half = max(12, w / 24)
+        val out = IntArray(w * h)
+        for (y in 0 until h) {
+            val y0 = max(0, y - half)
+            val y1 = min(h, y + half + 1)
+            for (x in 0 until w) {
+                val x0 = max(0, x - half)
+                val x1 = min(w, x + half + 1)
+                val area = (x1 - x0) * (y1 - y0)
+                val s = integ[y1 * iw + x1] - integ[y0 * iw + x1] - integ[y1 * iw + x0] + integ[y0 * iw + x0]
+                val mean = max(1, s / area)
+                val ratio = g[y * w + x] * 100 / mean
+                out[y * w + x] = ((ratio - 55) * 255 / 40).coerceIn(0, 255)
+            }
+        }
+        val angle = estimateSkew(out, w, h)
+        for (i in g.indices) {
+            val v = out[i]
+            g[i] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        }
+        val res = Bitmap.createBitmap(g, w, h, Bitmap.Config.ARGB_8888)
+        return if (abs(angle) >= 0.4f) rotate(res, angle) else res
+    }
+
+    // Наклон текста: угол, при котором тёмные точки лучше всего собираются в строки
+    private fun estimateSkew(v: IntArray, w: Int, h: Int): Float {
+        val step = max(1, w / 600)
+        val px = IntArray((w / step + 1) * (h / step + 1))
+        val py = IntArray(px.size)
+        var n = 0
+        var y = 0
+        while (y < h) {
+            var x = 0
+            while (x < w) {
+                if (v[y * w + x] < 110) { px[n] = x; py[n] = y; n++ }
+                x += step
+            }
+            y += step
+        }
+        if (n < 200) return 0f
+        val bins = IntArray((h + w) / step + 16)
+        val off = (w * 0.11 / step).toInt() + 2
+        var bestA = 0f
+        var bestS = -1.0
+        var a = -6.0f
+        while (a <= 6.001f) {
+            val rad = Math.toRadians(a.toDouble())
+            val c = cos(rad)
+            val s = sin(rad)
+            java.util.Arrays.fill(bins, 0)
+            for (i in 0 until n) {
+                val yy = ((py[i] * c + px[i] * s) / step).toInt() + off
+                if (yy >= 0 && yy < bins.size) bins[yy]++
+            }
+            var score = 0.0
+            for (i in 1 until bins.size) {
+                val d = (bins[i] - bins[i - 1]).toDouble()
+                score += d * d
+            }
+            if (score > bestS) { bestS = score; bestA = a }
+            a += 0.5f
+        }
+        return if (abs(bestA) < 0.4f) 0f else bestA
+    }
+
+    // ---------- чтение ----------
+
+    /** Читает фото несколькими способами и берёт лучший результат. */
+    fun scan(ctx: Context, src: Bitmap, table: Boolean, withEng: Boolean): Result {
+        val prepared = prepare(src)
+        OcrEngine(ctx, withEng).use { eng ->
+            var best = eng.run(prepared, 3)
+            if (table) {
+                val r = eng.run(prepared, 11)
+                if (good(r) > good(best)) best = r
+            }
+            if (best.conf < 45) {
+                for (deg in intArrayOf(90, 270)) {
+                    val r = eng.run(rotate(prepared, deg.toFloat()), 3)
+                    if (good(r) > good(best)) best = r
+                }
+            }
+            return best
+        }
+    }
+
+    private fun good(r: Result) = r.words.count { usable(it) && it.conf >= 60 }
+
+    /** Слово без явного мусора: уверенность и доля букв/цифр. */
+    fun usable(w: Word): Boolean {
+        if (w.conf < 35) return false
+        val ok = w.text.count { it.isLetterOrDigit() }
+        return ok * 10 >= w.text.length * 6
+    }
+
+    // Латинские буквы-двойники внутри русских слов заменяем на кириллические
+    private const val LAT = "ABCEHKMOPTXYaceopxy"
+    private const val CYR = "АВСЕНКМОРТХУасеорху"
+
+    fun fixLookalikes(t: String): String {
+        val cyr = t.count { it in 'А'..'я' || it == 'Ё' || it == 'ё' }
+        val lat = t.count { it in LAT }
+        if (cyr == 0 || lat == 0) return t
+        val sb = StringBuilder()
+        for (ch in t) {
+            val i = LAT.indexOf(ch)
+            sb.append(if (i >= 0) CYR[i] else ch)
+        }
+        return sb.toString()
+    }
+
+    fun groupLines(words: List<Word>, medH: Float): List<Line> {
+        val lines = ArrayList<Line>()
+        for (w in words.sortedBy { it.cy }) {
+            val last = lines.lastOrNull()
+            if (last != null && abs(w.cy - last.cy) <= 0.6f * medH) {
+                last.words.add(w)
+                last.cy = last.words.map { it.cy }.average().toFloat()
+            } else lines.add(Line(mutableListOf(w), w.cy))
+        }
+        lines.forEach { l -> l.words.sortBy { it.l } }
+        return lines
+    }
+
+    fun median(a: List<Float>): Float {
+        if (a.isEmpty()) return 0f
+        val s = a.sorted()
+        return s[s.size / 2]
+    }
+
+    /** Обычный текст: только уверенные слова, по строкам, без пустых и мусорных строк. */
+    fun plainText(words: List<Word>): String {
+        val ok = words.filter { usable(it) }
+        if (ok.isEmpty()) return ""
+        val medH = median(ok.map { it.h.toFloat() }).let { if (it > 0f) it else 20f }
+        return groupLines(ok, medH)
+            .map { it.text().trim() }
+            .filter { line -> line.count { it.isLetter() } >= 2 }
+            .joinToString("\n")
+    }
+}
+
+/** Движок Tesseract: русская модель (при возможности точная), без лишнего английского. */
+class OcrEngine(private val ctx: Context, withEng: Boolean) : Closeable {
+    private val tess = TessBaseAPI()
+
+    init {
+        ensureRus(ctx)
+        val eng = withEng && ensureEng(ctx)
+        check(tess.init(ctx.filesDir.absolutePath, if (eng) "rus+eng" else "rus")) { "не удалось запустить распознавание" }
+    }
+
+    fun run(bmp: Bitmap, psm: Int): Ocr.Result {
+        tess.setPageSegMode(psm)
+        tess.setImage(bmp)
+        tess.getUTF8Text()
+        val conf = tess.meanConfidence()
+        val words = ArrayList<Ocr.Word>()
+        val iter = tess.getResultIterator()
+        if (iter != null) {
+            iter.begin()
+            do {
+                val t = iter.getUTF8Text(3)?.trim() ?: ""
+                val bb = iter.getBoundingBox(3)
+                if (t.isNotEmpty() && bb != null && bb.size >= 4) {
+                    words.add(Ocr.Word(Ocr.fixLookalikes(t), bb[0], bb[1], bb[2], bb[3], iter.confidence(3).toInt()))
+                }
+            } while (iter.next(3))
+            iter.recycle()
+        }
+        return Ocr.Result(words.joinToString(" ") { it.text }, words, conf)
+    }
+
+    override fun close() {
+        tess.recycle()
+    }
+
+    companion object {
+        private const val BEST = "https://github.com/tesseract-ocr/tessdata_best/raw/main/rus.traineddata"
+        private const val FAST_ENG = "https://github.com/tesseract-ocr/tessdata_fast/raw/main/eng.traineddata"
+
+        private fun dir(ctx: Context) = File(ctx.filesDir, "tessdata").apply { mkdirs() }
+
+        private fun fromAssets(ctx: Context, name: String, target: File): Boolean {
+            val tmp = File(target.parentFile, "$name.tmp")
+            val ok = runCatching {
+                ctx.assets.open("tessdata/$name").use { i -> tmp.outputStream().use { i.copyTo(it) } }
+            }.isSuccess
+            if (ok) { target.delete(); tmp.renameTo(target) } else tmp.delete()
+            return ok
+        }
+
+        private fun download(url: String, target: File, minBytes: Long): Boolean = runCatching {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 8000
+            c.readTimeout = 25000
+            if (c.responseCode != 200) return@runCatching false
+            val tmp = File(target.parentFile, target.name + ".dl")
+            c.inputStream.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+            if (tmp.length() > minBytes) { target.delete(); tmp.renameTo(target); true } else { tmp.delete(); false }
+        }.getOrDefault(false)
+
+        /** Русская модель. Один раз пробуем скачать точную (best), иначе остаётся встроенная. */
+        fun ensureRus(ctx: Context) {
+            val d = dir(ctx)
+            val model = File(d, "rus.traineddata")
+            if (!model.exists() || model.length() < 100_000) fromAssets(ctx, "rus.traineddata", model)
+            val best = File(d, "rus.best")
+            val tried = File(d, "rus.try")
+            if (!best.exists() && System.currentTimeMillis() - tried.lastModified() > 3_600_000L) {
+                tried.writeText("x")
+                if (download(BEST, model, max(model.length() * 3 / 2, 4_000_000L))) best.writeText("ok")
+            }
+        }
+
+        private fun ensureEng(ctx: Context): Boolean {
+            val f = File(dir(ctx), "eng.traineddata")
+            if (f.exists() && f.length() > 100_000) return true
+            if (fromAssets(ctx, "eng.traineddata", f)) return true
+            return download(FAST_ENG, f, 100_000L)
+        }
+    }
+}
+
+/** Разбор расписания из слов с координатами (таблица по дням) или из текста по строкам. */
+object ScheduleParser {
+    class Parsed(val week: Map<Int, List<String>>, val uncertain: List<String>)
+
+    private const val WIN = "\u0001окно"
+
+    private val days = listOf(
+        1 to listOf("понедельник", "пн", "пон"), 2 to listOf("вторник", "вт", "втор"),
+        3 to listOf("среда", "ср", "сре"), 4 to listOf("четверг", "чт", "четв"),
+        5 to listOf("пятница", "пт", "пят"), 6 to listOf("суббота", "сб", "суб"),
+        7 to listOf("воскресенье", "вс", "воскр")
+    )
+
+    fun dayOf(tok: String): Int {
+        val n = Subjects.norm(tok)
+        if (n.length < 2) return 0
+        for ((d, al) in days) {
+            val full = al[0]
+            if (n.length <= 3) {
+                if (n in al.drop(1)) return d
+            } else if (Subjects.sim(n, full) >= 0.7 || (n.length >= 4 && full.startsWith(n))) return d
+        }
+        return 0
+    }
+
+    private fun isWindow(raw: String) = Regex("\\s*[-–—_]+\\s*").matches(raw) || Subjects.norm(raw) == "окно"
+
+    /** Урок из сырой строки: Pair(название, уверен ли). Пустое название — окно. */
+    fun lessonFrom(text: String, known: List<String>): Pair<String, Boolean> {
+        val c = Subjects.cleanLesson(text)
+        val n = Subjects.norm(c)
+        if (n in setOf("", "окно", "нет", "пусто")) return "" to true
+        if (Regex("[-–—_.\\s]+").matches(c)) return "" to true
+        val toks = c.split(" ").filter { it.isNotEmpty() }
+        var best: Subjects.Match? = Subjects.bestPrefix(toks, known)?.first
+        val m = Subjects.match(c, known)
+        if (m != null && (best == null || m.score > best.score + 1e-9)) best = m
+        if (best != null && best.score >= 0.62) return best.name to true
+        return c.replaceFirstChar { it.uppercase() } to false
+    }
+
+    /** Склейка слов, перенесённых на вторую строку: «Окружающий» + «мир». */
+    private fun mergeWrapped(cleaned: List<String>, known: List<String>): List<String> {
+        val out = ArrayList<String>()
+        var i = 0
+        while (i < cleaned.size) {
+            val c = cleaned[i]
+            if (c == WIN) { out.add(c); i++; continue }
+            val n = Subjects.norm(c)
+            if ((n == "язык" || n == "яз") && out.isNotEmpty() && out.last() != WIN) { i++; continue }
+            if (i + 1 < cleaned.size && cleaned[i + 1] != WIN) {
+                val m1 = Subjects.match(c, known)
+                val mc = Subjects.match(c + " " + cleaned[i + 1], known)
+                if (mc != null && mc.score >= 0.85 && (m1 == null || mc.score > m1.score + 1e-9)) {
+                    out.add(c + " " + cleaned[i + 1]); i += 2; continue
+                }
+            }
+            out.add(c); i++
+        }
+        return out
+    }
+
+    private fun lessonsFromLines(raw: List<String>, known: List<String>, unc: MutableList<String>): List<String> {
+        val cleaned = raw.map { if (isWindow(it)) WIN else Subjects.cleanLesson(it) }.filter { it.isNotEmpty() }
+        val res = ArrayList<String>()
+        for (c in mergeWrapped(cleaned, known)) {
+            if (c == WIN) { res.add(""); continue }
+            val (name, ok) = lessonFrom(c, known)
+            if (!ok && name.isNotEmpty()) unc.add(name)
+            res.add(name)
+        }
+        while (res.isNotEmpty() && res.last().isEmpty()) res.removeAt(res.size - 1)
+        return res
+    }
+
+    /** Слова с координатами: ищем шапку с днями недели и строим колонки. */
+    fun parse(words: List<Ocr.Word>, known: List<String>): Parsed {
+        val unc = ArrayList<String>()
+        if (words.isEmpty()) return Parsed(emptyMap(), unc)
+        val medH = Ocr.median(words.map { it.h.toFloat() }).let { if (it > 0f) it else 20f }
+        val best = HashMap<Int, Ocr.Word>()
+        for (w in words) {
+            val d = dayOf(w.text)
+            if (d in 1..7) {
+                val o = best[d]
+                if (o == null || w.conf > o.conf) best[d] = w
+            }
+        }
+        val heads = best.entries.sortedBy { it.value.cx }.map { it.key to it.value }
+        if (heads.size >= 3) {
+            val ys = Ocr.median(heads.map { it.second.cy })
+            val row = heads.filter { abs(it.second.cy - ys) <= 2f * medH }
+            if (row.size >= 3) return Parsed(parseColumns(words, row, medH, known, unc), unc)
+        }
+        val lines = Ocr.groupLines(words, medH).map { it.text() }
+        return Parsed(sectionsFromLines(lines, known, unc), unc)
+    }
+
+    private fun numOf(w: Ocr.Word): Int = w.text.filter { it.isDigit() }.toIntOrNull() ?: 0
+
+    private fun parseColumns(
+        words: List<Ocr.Word>, row: List<Pair<Int, Ocr.Word>>, medH: Float,
+        known: List<String>, unc: MutableList<String>
+    ): Map<Int, List<String>> {
+        val xs = row.map { it.second.cx }
+        val hy = row.maxOf { it.second.b }
+        val los = ArrayList<Float>()
+        val his = ArrayList<Float>()
+        for (i in xs.indices) {
+            los.add(if (i > 0) (xs[i - 1] + xs[i]) / 2f else xs[i] - (xs[1] - xs[0]) / 2f)
+            his.add(if (i + 1 < xs.size) (xs[i] + xs[i + 1]) / 2f else xs[i] + (xs[xs.size - 1] - xs[xs.size - 2]) / 2f)
+        }
+        val body = words.filter { it.cy > hy + 0.3f * medH }
+        val reNum = Regex("\\d{1,2}[.)]?")
+        val nums = body.filter { it.cx < los[0] && reNum.matches(it.text.trim()) && numOf(it) in 1..11 }.sortedBy { it.cy }
+        var rowMode = false
+        if (nums.size >= 3) {
+            rowMode = (0 until nums.size - 1).all { numOf(nums[it]) < numOf(nums[it + 1]) }
+        }
+        val week = HashMap<Int, List<String>>()
+        for (idx in row.indices) {
+            val d = row[idx].first
+            if (d > 5) continue
+            val cw = body.filter { it.cx >= los[idx] && it.cx < his[idx] && it !in nums }
+            val lines = Ocr.groupLines(cw, medH)
+            val lessons: MutableList<String>
+            if (rowMode) {
+                val sp = Ocr.median((0 until nums.size - 1).map { nums[it + 1].cy - nums[it].cy }).let { if (it > 0f) it else medH * 3 }
+                val maxN = numOf(nums.last())
+                val cells = HashMap<Int, MutableList<String>>()
+                for (l in lines) {
+                    var j = 0
+                    for (k in nums.indices) if (abs(nums[k].cy - l.cy) < abs(nums[j].cy - l.cy)) j = k
+                    if (abs(nums[j].cy - l.cy) <= 0.6f * sp) cells.getOrPut(numOf(nums[j])) { ArrayList() }.add(l.text())
+                }
+                lessons = ArrayList()
+                for (n in 1..maxN) {
+                    val c = cells[n]
+                    if (c == null) lessons.add("") else {
+                        val (name, ok) = lessonFrom(c.joinToString(" "), known)
+                        if (!ok && name.isNotEmpty()) unc.add(name)
+                        lessons.add(name)
+                    }
+                }
+                while (lessons.isNotEmpty() && lessons.last().isEmpty()) lessons.removeAt(lessons.size - 1)
+            } else {
+                lessons = lessonsFromLines(lines.map { it.text() }, known, unc).toMutableList()
+            }
+            week[d] = lessons
+        }
+        return week
+    }
+
+    private fun splitInline(s: String) = s.split(Regex("[,;]")).map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** Дни одним столбцом: «Понедельник», дальше уроки строками, или «Пн: мат, рус, лит». */
+    fun sectionsFromLines(lines: List<String>, known: List<String>, unc: MutableList<String>): Map<Int, List<String>> {
+        val buf = LinkedHashMap<Int, MutableList<String>>()
+        var cur = 0
+        for (line in lines) {
+            val toks = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (toks.isEmpty()) continue
+            val d = dayOf(toks[0])
+            if (d in 1..7) {
+                cur = d
+                val rest = toks.drop(1).joinToString(" ").trimStart(':', '-', '–', '—', ' ')
+                val list = buf.getOrPut(cur) { ArrayList() }
+                if (rest.isNotEmpty()) list.addAll(splitInline(rest))
+            } else {
+                val list = buf.getOrPut(cur) { ArrayList() }
+                if (Regex("[,;]").containsMatchIn(line)) list.addAll(splitInline(line)) else list.add(line)
+            }
+        }
+        val week = HashMap<Int, List<String>>()
+        for ((d, ls) in buf) {
+            if (d == 6 || d == 7) continue
+            week[d] = lessonsFromLines(ls, known, unc)
+        }
+        // строки до первого дня нужны только когда дней нет совсем
+        if (week.keys.any { it in 1..5 }) week.remove(0)
+        return week
+    }
+
+    /** Строки текста (например, из .txt). */
+    fun parseText(text: String, known: List<String>): Parsed {
+        val unc = ArrayList<String>()
+        return Parsed(sectionsFromLines(text.lines().map { it.trim() }.filter { it.isNotEmpty() }, known, unc), unc)
+    }
+
+    /** Приводит название урока от ИИ к привычному написанию. */
+    fun normalize(name: String, known: List<String>): String {
+        if (name.isEmpty()) return name
+        val (n, ok) = lessonFrom(name, known)
+        return if (ok && n.isNotEmpty()) n else name
+    }
+}
+
+/** Разбор записи домашнего задания по предметам. */
+object HwParser {
+    private val re = Regex("^\\s*([А-Яа-яЁё][А-Яа-яЁё.\\- ]{1,31}?)(?:\\s*:\\s*|\\s+[–—-]\\s+)(.*)$")
+
+    fun parse(text: String, known: List<String>): List<Pair<String, String>> {
+        val items = ArrayList<Array<String>>()
+        var cur: Array<String>? = null
+        for (line in text.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
+            var subj: String? = null
+            var rest = ""
+            val m = re.matchEntire(line)
+            if (m != null) {
+                val mm = Subjects.match(m.groupValues[1], known)
+                if (mm != null && mm.score >= 0.7) { subj = mm.name; rest = m.groupValues[2] }
+            }
+            if (subj == null) {
+                val toks = line.split(" ").filter { it.isNotEmpty() }
+                val bp = Subjects.bestPrefix(toks, known)
+                if (bp != null && bp.first.score >= 0.85 && bp.second < toks.size &&
+                    Subjects.norm(toks.take(bp.second).joinToString(" ")).length >= 3
+                ) {
+                    subj = bp.first.name
+                    rest = toks.drop(bp.second).joinToString(" ")
+                }
+            }
+            val c = cur
+            if (subj != null) {
+                val item = arrayOf(subj, rest)
+                items.add(item); cur = item
+            } else if (c != null) {
+                c[1] = (c[1] + " " + line).trim()
+            } else {
+                val item = arrayOf("", line)
+                items.add(item); cur = item
+            }
+        }
+        return items.map { it[0] to it[1] }.filter { it.second.isNotEmpty() }
+    }
+}

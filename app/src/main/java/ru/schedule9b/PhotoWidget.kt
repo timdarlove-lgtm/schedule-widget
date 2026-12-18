@@ -1,0 +1,178 @@
+package ru.schedule9b
+
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import android.net.Uri
+import android.os.SystemClock
+import android.util.TypedValue
+import android.view.View
+import android.widget.RemoteViews
+import java.io.File
+import java.time.Duration
+import java.time.LocalDateTime
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Виджет «Расписание с фото»: фон — своё фото, слева урок и живые часы с секундами,
+ * справа панель «Дальше» с ближайшими уроками.
+ */
+class PhotoWidget : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        ScheduleWidget.refresh(context)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: android.os.Bundle) {
+        ScheduleWidget.refresh(context)
+    }
+
+    companion object {
+        fun photoFile(c: Context) = File(c.filesDir, "widget_photo.jpg")
+
+        fun hasPhoto(c: Context) = photoFile(c).exists()
+
+        /** Фото сохраняется в приложении (до 1100 px), чтобы виджет не зависел от галереи. */
+        fun savePhoto(c: Context, uri: Uri) {
+            val bmp = Ocr.loadBitmap(c, uri, 1100)
+            photoFile(c).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        }
+
+        fun removePhoto(c: Context) {
+            photoFile(c).delete()
+        }
+
+        private fun background(c: Context, w: Int, h: Int, radius: Float, stroke: Float, pal: Pal): Bitmap {
+            val f = photoFile(c)
+            val photo = if (f.exists()) BitmapFactory.decodeFile(f.path) else null
+            if (photo == null) return Look.render(c, w, h, radius, stroke, pal)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(bmp)
+            val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+            cv.clipPath(Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) })
+            val sc = max(w.toFloat() / photo.width, h.toFloat() / photo.height)
+            val m = Matrix().apply {
+                postScale(sc, sc)
+                postTranslate((w - photo.width * sc) / 2f, (h - photo.height * sc) / 2f)
+            }
+            val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            cv.drawBitmap(photo, m, p)
+            // затемнение, чтобы белый текст читался на любом фото
+            p.shader = LinearGradient(
+                0f, 0f, w.toFloat(), 0f,
+                intArrayOf(0xB0000000.toInt(), 0x55000000, 0x99000000.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+            )
+            cv.drawRect(rect, p)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = stroke
+            p.color = Color.argb(70, 255, 255, 255)
+            cv.drawRoundRect(RectF(stroke / 2, stroke / 2, w - stroke / 2, h - stroke / 2), radius, radius, p)
+            photo.recycle()
+            return bmp
+        }
+
+        private fun iconBitmap(kind: String, color: Int, size: Int, tile: Boolean): Bitmap {
+            val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(b)
+            var pad = 0
+            if (tile) {
+                val p = Paint(Paint.ANTI_ALIAS_FLAG)
+                p.color = Color.argb(64, 255, 255, 255)
+                cv.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), size * 0.24f, size * 0.24f, p)
+                pad = (size * 0.2f).toInt()
+            }
+            IconDrawable(kind, color).apply { setBounds(pad, pad, size - pad, size - pad); draw(cv) }
+            return b
+        }
+
+        fun build(c: Context, w: Int, h: Int, scale: Float, now: LocalDateTime, st: Schedule.State): RemoteViews {
+            val prefs = Prefs(c)
+            val pal = Look.pal(Cfg.theme(c), Cfg.accent(c), Cfg.fx(c), Cfg.particles(c))
+            val d = c.resources.displayMetrics.density
+            val k = listOf(0.85f, 1f, 1.1f)[prefs.size.coerceIn(0, 2)]
+            val rv = RemoteViews(c.packageName, R.layout.widget_photo)
+            rv.setImageViewBitmap(R.id.bg, background(c, w, h, Cfg.radius(c) * d * scale, max(2f, 1.5f * d * scale), pal))
+
+            fun txt(id: Int, s: String, sp: Float, color: Int) {
+                rv.setTextViewText(id, s)
+                rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sp * k)
+                rv.setTextColor(id, color)
+            }
+
+            val wDp = w / (d * scale)
+            val leftDp = wDp * 0.55f - 30f
+            val ws = Look.wstate(now, st)
+
+            val label = when {
+                st.cur >= 0 -> "ИДЁТ ${st.cur + 1} УРОК"
+                st.countdownTo != null -> "СЛЕДУЮЩИЙ УРОК"
+                else -> st.kicker.uppercase()
+            }
+            txt(R.id.kicker, label, 11f, Color.argb(204, 255, 255, 255))
+
+            val name = if (st.subj.isNotEmpty()) st.subj else st.title
+            val kind = when {
+                name == "Окно" -> "coffee"
+                st.subj.isNotEmpty() -> Icons.forSubject(st.subj)
+                else -> null
+            }
+            if (kind != null) {
+                rv.setImageViewBitmap(R.id.icon, iconBitmap(kind, Color.WHITE, 96, true))
+                rv.setViewVisibility(R.id.icon, View.VISIBLE)
+            } else rv.setViewVisibility(R.id.icon, View.GONE)
+            val longest = name.split(" ", "/", "-").maxOfOrNull { it.length } ?: 1
+            val titleSp = ((leftDp - 50f) / (0.62f * k * max(longest, 1))).coerceIn(12f, 20f)
+            txt(R.id.title, name, titleSp, Color.WHITE)
+
+            // живые часы: TextClock сам обновляет секунды
+            val clockSp = (leftDp / (4.7f * k)).coerceIn(22f, 38f)
+            rv.setTextColor(R.id.clock, Color.WHITE)
+            rv.setTextViewTextSize(R.id.clock, TypedValue.COMPLEX_UNIT_SP, clockSp * k)
+
+            txt(R.id.day, if (st.countdownTo != null) "Сегодня" else st.kicker, 14f, Color.argb(230, 255, 255, 255))
+            if (st.countdownTo != null) {
+                val ms = Duration.between(now, st.countdownTo).toMillis()
+                rv.setViewVisibility(R.id.cd, View.VISIBLE)
+                rv.setTextColor(R.id.cd, pal.accent)
+                rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, 14f * k)
+                rv.setChronometerCountDown(R.id.cd, true)
+                rv.setChronometer(R.id.cd, SystemClock.elapsedRealtime() + ms, null, true)
+            } else rv.setViewVisibility(R.id.cd, View.GONE)
+
+            // правая панель: ближайшие уроки
+            val rows = listOf(Triple(R.id.row1, R.id.ic1, R.id.nm1), Triple(R.id.row2, R.id.ic2, R.id.nm2), Triple(R.id.row3, R.id.ic3, R.id.nm3))
+            val times = listOf(R.id.tm1, R.id.tm2, R.id.tm3)
+            if (ws.ups.isEmpty()) rv.setViewVisibility(R.id.panel, View.GONE)
+            else {
+                rv.setViewVisibility(R.id.panel, View.VISIBLE)
+                rv.setTextViewTextSize(R.id.panelTitle, TypedValue.COMPLEX_UNIT_SP, 10f * k)
+                for (i in rows.indices) {
+                    val (row, ic, nm) = rows[i]
+                    if (i < ws.ups.size) {
+                        val (lesson, time) = ws.ups[i]
+                        rv.setViewVisibility(row, View.VISIBLE)
+                        rv.setImageViewBitmap(ic, iconBitmap(Icons.forSubject(lesson), Color.WHITE, 64, false))
+                        rv.setTextViewText(nm, lesson)
+                        rv.setTextViewTextSize(nm, TypedValue.COMPLEX_UNIT_SP, 14f * k)
+                        rv.setTextViewText(times[i], time)
+                        rv.setTextViewTextSize(times[i], TypedValue.COMPLEX_UNIT_SP, 11f * k)
+                    } else rv.setViewVisibility(row, View.INVISIBLE)
+                }
+            }
+            rv.setOnClickPendingIntent(R.id.root, ScheduleWidget.refreshIntent(c))
+            return rv
+        }
+    }
+}

@@ -276,7 +276,7 @@ class OfflineActivity : Activity() {
             val text = runCatching {
                 if (contentResolver.getType(uri) == "text/plain")
                     contentResolver.openInputStream(uri)!!.use { it.reader().readText() }
-                else recognize(loadBitmap(uri))
+                else Ocr.plainText(Ocr.scan(this, loadBitmap(uri), false, true).words)
             }
             runOnUiThread {
                 val t = text.getOrNull()?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.joinToString("\n")
@@ -289,17 +289,7 @@ class OfflineActivity : Activity() {
         }
     }
 
-    private fun loadBitmap(uri: Uri): Bitmap {
-        if (Build.VERSION.SDK_INT >= 28) {
-            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, info, _ ->
-                d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val big = maxOf(info.size.width, info.size.height)
-                if (big > 2000) d.setTargetSize(info.size.width * 2000 / big, info.size.height * 2000 / big)
-            }.copy(Bitmap.Config.ARGB_8888, false)
-        }
-        val o = BitmapFactory.Options().apply { inSampleSize = 2 }
-        return contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o)!! }
-    }
+    private fun loadBitmap(uri: Uri): Bitmap = Ocr.loadBitmap(this, uri, 2000)
 
     // языковые данные: из assets, иначе скачиваются один раз
     private fun ensureLang(lang: String) {
@@ -318,18 +308,6 @@ class OfflineActivity : Activity() {
             c.inputStream.use { i -> tmp.outputStream().use { i.copyTo(it) } }
         }
         f.delete(); tmp.renameTo(f)
-    }
-
-    private fun recognize(image: Bitmap): String {
-        ensureLang("rus"); ensureLang("eng")
-        val tess = TessBaseAPI()
-        try {
-            check(tess.init(filesDir.absolutePath, "rus+eng"))
-            tess.setImage(image)
-            return tess.getUTF8Text() ?: ""
-        } finally {
-            tess.recycle()
-        }
     }
 
     override fun onDestroy() {

@@ -322,67 +322,6 @@ class MainActivity : Activity() {
         toggle(study, "Записывать ДЗ (нажми на урок)", p.writeHw) { p.writeHw = it }
         toggle(study, "ДЗ в виджете", p.showHw) { p.showHw = it }
 
-        val upd = card("ОБНОВЛЕНИЕ")
-        upd.addView(tv("Версия ${BuildConfig.VERSION_NAME}", 14f, MUTED), full(10))
-        var found: Updater.Info? = null
-        val updBtn = tv("Проверить обновления", 16f, CARD, true).apply {
-            gravity = Gravity.CENTER
-            background = shape(YEL, 14)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-        }
-        val updMsg = tv("", 13f, MUTED)
-        fun check() {
-            if (BuildConfig.REPO.isEmpty()) {
-                updMsg.text = "Обновление работает в версии, скачанной с GitHub"
-                return
-            }
-            updBtn.text = "Проверяю…"
-            Thread {
-                val r = Updater.latest()
-                runOnUiThread {
-                    if (isFinishing) return@runOnUiThread
-                    when {
-                        r == null -> {
-                            found = null
-                            updBtn.text = "Проверить обновления"
-                            updMsg.text = "Не удалось проверить. Проверь интернет."
-                        }
-                        r.code > BuildConfig.VERSION_CODE -> {
-                            found = r
-                            updBtn.text = "Скачать и установить ${r.name}"
-                            updMsg.text = "Есть новая версия"
-                        }
-                        else -> {
-                            found = null
-                            updBtn.text = "Проверить обновления"
-                            updMsg.text = "У тебя последняя версия"
-                        }
-                    }
-                }
-            }.start()
-        }
-        updBtn.setOnClickListener {
-            val f = found
-            if (f == null) { check(); return@setOnClickListener }
-            if (!Updater.canInstall(this)) {
-                updMsg.text = "Разреши установку из Дневника, вернись и нажми снова"
-                Updater.askPermission(this)
-                return@setOnClickListener
-            }
-            updBtn.text = "Скачиваю…"
-            Thread {
-                val file = Updater.download(this, f.url) { pct -> runOnUiThread { updMsg.text = "Скачано $pct%" } }
-                runOnUiThread {
-                    updBtn.text = "Скачать и установить ${f.name}"
-                    if (file == null) updMsg.text = "Не удалось скачать. Попробуй ещё раз."
-                    else Updater.install(this, file)
-                }
-            }.start()
-        }
-        upd.addView(updBtn, full(10))
-        upd.addView(updMsg, full(8))
-        check()
-
         val look = card("ОФОРМЛЕНИЕ")
         look.addView(tv("Стиль", 16f, Color.WHITE), full(10))
         for (r in Themes.list.indices step 2) {
@@ -434,6 +373,18 @@ class MainActivity : Activity() {
         }
         drawColors()
         look.addView(colors, full(8))
+        look.addView(tv("Фото для виджета", 16f, Color.WHITE), full(16))
+        look.addView(tv("Работает в виджете «Расписание с фото»: добавь его на рабочий стол отдельно.", 12f, MUTED), full(4))
+        val photoRow = LinearLayout(this)
+        photoRow.addView(iconBtn(this, "camera", "Выбрать фото", YEL, CARD) {
+            startActivityForResult(android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).setType("image/*"), 77)
+        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(8) })
+        photoRow.addView(iconBtn(this, "trash", "Убрать", CHIP, Color.WHITE) {
+            PhotoWidget.removePhoto(this)
+            ScheduleWidget.refresh(this)
+            android.widget.Toast.makeText(this, "Фото убрано", android.widget.Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        look.addView(photoRow, full(8))
         look.addView(tv("Размер текста", 16f, Color.WHITE), full(16))
         val sizes = LinearLayout(this)
         fun drawSizes() {
@@ -465,6 +416,20 @@ class MainActivity : Activity() {
         dialog.window?.statusBarColor = BG
         dialog.window?.navigationBarColor = BG
         dialog.show()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(request: Int, result: Int, data: android.content.Intent?) {
+        super.onActivityResult(request, result, data)
+        if (request != 77 || result != RESULT_OK) return
+        val uri = data?.data ?: return
+        Thread {
+            val ok = runCatching { PhotoWidget.savePhoto(this, uri) }.isSuccess
+            runOnUiThread {
+                if (ok) ScheduleWidget.refresh(this)
+                android.widget.Toast.makeText(this, if (ok) "Фото сохранено" else "Не удалось открыть фото", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }.start()
     }
 
     private fun bellsDialog() {

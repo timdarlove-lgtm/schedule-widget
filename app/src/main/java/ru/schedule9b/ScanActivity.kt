@@ -113,11 +113,11 @@ class ScanActivity : Activity() {
         thread {
             val text = runCatching {
                 if (contentResolver.getType(uri) == "text/plain")
-                    contentResolver.openInputStream(uri)!!.use { it.reader().readText() }
+                    textScan(contentResolver.openInputStream(uri)!!.use { it.reader().readText() })
                 else {
                     val ai = Ai.config(this)
-                    if (ai != null) runCatching { aiScan(ai, uri) }.getOrElse { recognizeFallback(uri, it) }
-                    else recognize(load(uri))
+                    if (ai != null) runCatching { aiScan(ai, uri) }.getOrElse { offlineScan(uri, it) }
+                    else offlineScan(uri, null)
                 }
             }
             runOnUiThread {
@@ -132,9 +132,66 @@ class ScanActivity : Activity() {
         }
     }
 
-    private fun recognizeFallback(uri: Uri, e: Throwable): String {
-        runOnUiThread { status.text = "ИИ не ответил (${e.message?.take(80)}), читаю по-старому…" }
-        return recognize(load(uri))
+    // Чтение на телефоне: подготовка фото, Tesseract, разбор по дням и предметам
+    private fun offlineScan(uri: Uri, err: Throwable?): String {
+        runOnUiThread {
+            status.text = if (err != null) "ИИ не ответил (${err.message?.take(80)}), читаю на телефоне. Это до минуты…"
+            else "Читаю на телефоне. Это до минуты…"
+        }
+        val res = Ocr.scan(this, load(uri), !hwMode, false)
+        val known = subjectsList()
+        return if (hwMode) offlineHw(res, known) else offlineSchedule(res, known)
+    }
+
+    private fun textScan(text: String): String {
+        if (hwMode) return text
+        return applyWeek(ScheduleParser.parseText(text, subjectsList()), text, -1)
+    }
+
+    private fun offlineSchedule(res: Ocr.Result, known: List<String>): String {
+        val words = res.words.filter { Ocr.usable(it) }
+        return applyWeek(ScheduleParser.parse(words, known), Ocr.plainText(res.words), res.conf)
+    }
+
+    private fun applyWeek(p: ScheduleParser.Parsed, rawText: String, conf: Int): String {
+        val found = p.week.filterKeys { it in 1..5 }
+            .mapValues { it.value.take(Schedule.slots.size) }
+            .filterValues { l -> l.any { it.isNotEmpty() } }
+        val acc = if (conf >= 0) " Точность чтения $conf%." else ""
+        if (found.isEmpty()) {
+            aiWeek = null
+            val loose = (p.week[0] ?: emptyList()).dropLastWhile { it.isEmpty() }
+            runOnUiThread { status.text = "Дни недели не нашёл.$acc Проверь текст: один урок на строку, окно это «-»." }
+            return if (loose.isNotEmpty()) loose.joinToString("\n") { it.ifEmpty { "-" } } else rawText
+        }
+        aiWeek = found.toMutableMap()
+        val unc = p.uncertain.distinct()
+        runOnUiThread {
+            status.text = "Распознал дни: ${found.keys.sorted().joinToString(", ") { dayNames[it - 1] }}.$acc " +
+                (if (unc.isNotEmpty()) "Не уверен в: ${unc.take(4).joinToString(", ")}. Проверь. " else "") +
+                "Листай дни сверху, потом «Сохранить»: сохранятся все дни."
+        }
+        val sel = choice.selectedItemPosition + 1
+        return (found[sel] ?: Schedule.days[sel] ?: emptyList()).joinToString("\n") { it.ifEmpty { "-" } }
+    }
+
+    private fun offlineHw(res: Ocr.Result, known: List<String>): String {
+        val text = Ocr.plainText(res.words)
+        val items = HwParser.parse(text, known)
+        val withSubj = items.filter { it.first.isNotEmpty() }
+        val acc = "Точность чтения ${res.conf}%."
+        if (withSubj.isEmpty()) {
+            aiHw = null
+            runOnUiThread { status.text = "Предмет не определил. $acc Выбери предмет и проверь текст." }
+            return text
+        }
+        aiHw = withSubj
+        runOnUiThread {
+            guessSubject(withSubj[0].first)
+            status.text = if (withSubj.size > 1) "Нашёл ДЗ по предметам: ${withSubj.joinToString(", ") { it.first }}. $acc «Сохранить» запишет всё."
+            else "Проверь предмет и текст. $acc"
+        }
+        return if (withSubj.size > 1) withSubj.joinToString("\n") { "${it.first}: ${it.second}" } else withSubj[0].second
     }
 
     private fun lessonsOf(t: String) = t.lines().map { it.trim().let { s -> if (s == "-") "" else s } }
@@ -152,11 +209,14 @@ class ScanActivity : Activity() {
                     "Ключ — день недели (1 понедельник … 5 пятница), значение — список уроков сверху вниз, только названия, " +
                     "без номеров и времени. Если урока нет (окно) — \"-\". Исправь опечатки. " +
                     "Названия бери из этого списка, если подходят: ${subjectsList().joinToString(", ")}.", img)
-            val j = Ai.json(r)
+            val j = try { Ai.json(r) } catch (e: org.json.JSONException) {
+                Ai.json(Ai.call(ai, "Ты читаешь фото школьного расписания. Верни ТОЛЬКО валидный JSON без пояснений.",
+                    "Верни JSON вида {\"1\":[...],\"2\":[...],\"3\":[...],\"4\":[...],\"5\":[...]} со списками уроков по дням.", img))
+            }
             val week = mutableMapOf<Int, List<String>>()
             for (d in 1..5) {
                 val a = j.optJSONArray("$d") ?: continue
-                week[d] = (0 until a.length()).map { a.getString(it).trim().let { s -> if (s == "-" || s.equals("окно", true)) "" else s } }
+                week[d] = (0 until a.length()).map { a.getString(it).trim().let { s -> if (s == "-" || s.equals("окно", true)) "" else ScheduleParser.normalize(s, subjectsList()) } }
                     .dropLastWhile { it.isEmpty() }.take(Schedule.slots.size)
             }
             require(week.isNotEmpty()) { "расписание не найдено" }
@@ -165,7 +225,8 @@ class ScanActivity : Activity() {
                 status.text = "Распознал дни: ${week.keys.sorted().joinToString(", ") { dayNames[it - 1] }}. " +
                     "Проверь, листай дни сверху, потом «Сохранить» — сохранятся все дни."
             }
-            return (week[choice.selectedItemPosition + 1] ?: emptyList()).joinToString("\n") { it.ifEmpty { "-" } }
+            val sel = choice.selectedItemPosition + 1
+            return (week[sel] ?: Schedule.days[sel] ?: emptyList()).joinToString("\n") { it.ifEmpty { "-" } }
         } else {
             val r = Ai.call(ai,
                 "Ты читаешь фото записи домашнего задания. Верни ТОЛЬКО JSON без пояснений.",
@@ -188,35 +249,7 @@ class ScanActivity : Activity() {
         }
     }
 
-    private fun load(uri: Uri): Bitmap {
-        if (Build.VERSION.SDK_INT >= 28) {
-            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, info, _ ->
-                d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val big = maxOf(info.size.width, info.size.height)
-                if (big > 2400) d.setTargetSize(info.size.width * 2400 / big, info.size.height * 2400 / big)
-            }.copy(Bitmap.Config.ARGB_8888, false)
-        }
-        val o = BitmapFactory.Options().apply { inSampleSize = 2 }
-        return contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o)!! }
-    }
-
-    private fun recognize(image: Bitmap): String {
-        val dir = File(filesDir, "tessdata").apply { mkdirs() }
-        val model = File(dir, "rus.traineddata")
-        if (!model.exists()) {
-            val tmp = File(dir, "tmp")
-            assets.open("tessdata/rus.traineddata").use { i -> tmp.outputStream().use { i.copyTo(it) } }
-            tmp.renameTo(model)
-        }
-        val tess = TessBaseAPI()
-        try {
-            check(tess.init(filesDir.absolutePath, "rus"))
-            tess.setImage(image)
-            return tess.getUTF8Text() ?: ""
-        } finally {
-            tess.recycle()
-        }
-    }
+    private fun load(uri: Uri): Bitmap = Ocr.loadBitmap(this, uri, 2400)
 
     // убираем номера уроков, время и пустые строки
     private fun clean(text: String) = text.lines().map {

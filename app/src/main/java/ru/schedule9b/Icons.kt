@@ -109,7 +109,7 @@ object Icons {
             t.contains("истор") || t.contains("общест") -> "history"
             t.contains("географ") -> "globe"
             t.contains("информ") -> "laptop"
-            t.contains("обзр") -> "shield"
+            t.contains("обзр") || t.contains("обж") || t.contains("безопас") -> "shield"
             t.contains("труд") -> "tools"
             t.contains("проект") || t.contains("горизонт") -> "target"
             t.contains("разговор") || t.contains("ком. мир") -> "chat"
