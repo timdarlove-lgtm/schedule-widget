@@ -102,7 +102,20 @@ class PhotoWidget : AppWidgetProvider() {
             val pal = Look.pal(Cfg.theme(c), Cfg.accent(c), Cfg.fx(c), Cfg.particles(c))
             val d = c.resources.displayMetrics.density
             val k = listOf(0.85f, 1f, 1.1f)[prefs.size.coerceIn(0, 2)]
-            val rv = RemoteViews(c.packageName, R.layout.widget_photo)
+            val idx = prefs.theme.coerceIn(0, Themes.list.size - 1)
+            // у первых пяти тем свои цветные частицы, у остальных белые, их красит код
+            val layouts = listOf(
+                R.layout.widget_photo_0, R.layout.widget_photo_1, R.layout.widget_photo_2, R.layout.widget_photo_3,
+                R.layout.widget_photo_4, R.layout.widget_photo_5, R.layout.widget_photo_6, R.layout.widget_photo_7
+            )
+            val layout = if (idx <= 4) layouts[idx]
+            else when (Cfg.particles(c)) { 1 -> layouts[5]; 2 -> layouts[6]; 3 -> layouts[7]; else -> layouts[0] }
+            val rv = RemoteViews(c.packageName, layout)
+            if (prefs.snow) {
+                rv.setViewVisibility(R.id.fxstub, View.VISIBLE)
+                if (idx > 4 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S)
+                    rv.setColorStateList(R.id.fx, "setIndeterminateTintList", android.content.res.ColorStateList.valueOf(Cfg.fx(c)))
+            }
             rv.setImageViewBitmap(R.id.bg, background(c, w, h, Cfg.radius(c) * d * scale, max(2f, 1.5f * d * scale), pal))
 
             fun txt(id: Int, s: String, sp: Float, color: Int) {
@@ -115,11 +128,40 @@ class PhotoWidget : AppWidgetProvider() {
             val leftDp = wDp * 0.55f - 30f
             val ws = Look.wstate(now, st)
 
-            val label = when {
-                st.cur >= 0 -> "ИДЁТ ${st.cur + 1} УРОК"
-                st.countdownTo != null -> "СЛЕДУЮЩИЙ УРОК"
-                else -> st.kicker.uppercase()
+            // Точный промежуток: сколько длится урок, окно или перемена
+            val slots = Schedule.slots
+            var span = ""
+            var durMin = 0
+            var label = st.kicker.uppercase()
+            var untilText = st.kicker
+            val cd = st.countdownTo
+            if (st.cur >= 0) {
+                val (s0, e0) = slots[st.cur]
+                span = "${Schedule.hm(s0)}–${Schedule.hm(e0)}"
+                durMin = e0 - s0
+                label = if (st.subj.isEmpty()) "ОКНО" else "ИДЁТ ${st.cur + 1} УРОК"
+                untilText = "До звонка"
+            } else if (cd != null && st.kicker.startsWith("Перемена")) {
+                val startMin = cd.hour * 60 + cd.minute
+                val j = slots.indexOfFirst { it.first == startMin }
+                if (j > 0) {
+                    val prevEnd = slots[j - 1].second
+                    span = "${Schedule.hm(prevEnd)}–${Schedule.hm(startMin)}"
+                    durMin = startMin - prevEnd
+                }
+                label = "ПЕРЕМЕНА"
+                untilText = "До урока"
+            } else if (cd != null && st.kicker.startsWith("До начала")) {
+                val startMin = cd.hour * 60 + cd.minute
+                val j = slots.indexOfFirst { it.first == startMin }
+                if (j >= 0) {
+                    span = "${Schedule.hm(slots[j].first)}–${Schedule.hm(slots[j].second)}"
+                    durMin = slots[j].second - slots[j].first
+                }
+                label = "ДО НАЧАЛА УРОКОВ"
+                untilText = "До начала"
             }
+            if (durMin > 0) label += " · $durMin МИН"
             txt(R.id.kicker, label, 11f, Color.argb(204, 255, 255, 255))
 
             val name = if (st.subj.isNotEmpty()) st.subj else st.title
@@ -136,12 +178,13 @@ class PhotoWidget : AppWidgetProvider() {
             val titleSp = ((leftDp - 50f) / (0.62f * k * max(longest, 1))).coerceIn(12f, 20f)
             txt(R.id.title, name, titleSp, Color.WHITE)
 
-            // живые часы: TextClock сам обновляет секунды
-            val clockSp = (leftDp / (4.7f * k)).coerceIn(22f, 38f)
-            rv.setTextColor(R.id.clock, Color.WHITE)
-            rv.setTextViewTextSize(R.id.clock, TypedValue.COMPLEX_UNIT_SP, clockSp * k)
+            if (span.isNotEmpty()) {
+                val spanSp = (leftDp / (0.6f * k * span.length)).coerceIn(18f, 34f)
+                rv.setViewVisibility(R.id.range, View.VISIBLE)
+                txt(R.id.range, span, spanSp, Color.WHITE)
+            } else rv.setViewVisibility(R.id.range, View.GONE)
 
-            txt(R.id.day, if (st.countdownTo != null) "Сегодня" else st.kicker, 14f, Color.argb(230, 255, 255, 255))
+            txt(R.id.day, untilText, 14f, Color.argb(230, 255, 255, 255))
             if (st.countdownTo != null) {
                 val ms = Duration.between(now, st.countdownTo).toMillis()
                 rv.setViewVisibility(R.id.cd, View.VISIBLE)
@@ -172,6 +215,13 @@ class PhotoWidget : AppWidgetProvider() {
                 }
             }
             rv.setOnClickPendingIntent(R.id.root, ScheduleWidget.refreshIntent(c))
+            rv.setOnClickPendingIntent(
+                R.id.ai,
+                android.app.PendingIntent.getActivity(
+                    c, 1, android.content.Intent(c, AskActivity::class.java),
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                )
+            )
             return rv
         }
     }
