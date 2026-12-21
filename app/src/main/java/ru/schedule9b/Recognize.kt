@@ -406,7 +406,6 @@ class OcrEngine(private val ctx: Context, withEng: Boolean) : Closeable {
                     words.add(Ocr.Word(Ocr.fixLookalikes(t), bb[0], bb[1], bb[2], bb[3], iter.confidence(3).toInt()))
                 }
             } while (iter.next(3))
-            iter.recycle()
         }
         return Ocr.Result(words.joinToString(" ") { it.text }, words, conf)
     }
