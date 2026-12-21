@@ -102,7 +102,20 @@ class PhotoWidget : AppWidgetProvider() {
             val pal = Look.pal(Cfg.theme(c), Cfg.accent(c), Cfg.fx(c), Cfg.particles(c))
             val d = c.resources.displayMetrics.density
             val k = listOf(0.85f, 1f, 1.1f)[prefs.size.coerceIn(0, 2)]
-            val rv = RemoteViews(c.packageName, R.layout.widget_photo)
+            val idx = prefs.theme.coerceIn(0, Themes.list.size - 1)
+            // у первых пяти тем свои цветные частицы, у остальных белые, их красит код
+            val layouts = listOf(
+                R.layout.widget_photo_0, R.layout.widget_photo_1, R.layout.widget_photo_2, R.layout.widget_photo_3,
+                R.layout.widget_photo_4, R.layout.widget_photo_5, R.layout.widget_photo_6, R.layout.widget_photo_7
+            )
+            val layout = if (idx <= 4) layouts[idx]
+            else when (Cfg.particles(c)) { 1 -> layouts[5]; 2 -> layouts[6]; 3 -> layouts[7]; else -> layouts[0] }
+            val rv = RemoteViews(c.packageName, layout)
+            if (prefs.snow) {
+                rv.setViewVisibility(R.id.fxstub, View.VISIBLE)
+                if (idx > 4 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S)
+                    rv.setColorStateList(R.id.fx, "setIndeterminateTintList", android.content.res.ColorStateList.valueOf(Cfg.fx(c)))
+            }
             rv.setImageViewBitmap(R.id.bg, background(c, w, h, Cfg.radius(c) * d * scale, max(2f, 1.5f * d * scale), pal))
 
             fun txt(id: Int, s: String, sp: Float, color: Int) {
@@ -172,6 +185,13 @@ class PhotoWidget : AppWidgetProvider() {
                 }
             }
             rv.setOnClickPendingIntent(R.id.root, ScheduleWidget.refreshIntent(c))
+            rv.setOnClickPendingIntent(
+                R.id.ai,
+                android.app.PendingIntent.getActivity(
+                    c, 1, android.content.Intent(c, AskActivity::class.java),
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                )
+            )
             return rv
         }
     }
