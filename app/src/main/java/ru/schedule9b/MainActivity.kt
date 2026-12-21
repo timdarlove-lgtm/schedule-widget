@@ -351,10 +351,7 @@ class MainActivity : Activity() {
                 look.addView(row, full(8))
             }
         }
-        val gang = Themes.gangStart
-        tiles(0, gang)
-        look.addView(tv("ПО-ПАЦАНСКИ", 13f, YEL, true), full(18))
-        tiles(gang, Themes.list.size)
+        tiles(0, Themes.list.size)
         look.addView(tv("Цвет виджета", 16f, Color.WHITE), full(16))
         val colors = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun drawColors() {
@@ -380,7 +377,7 @@ class MainActivity : Activity() {
         drawColors()
         look.addView(colors, full(8))
         look.addView(tv("Фото для виджета", 16f, Color.WHITE), full(16))
-        look.addView(tv("Работает в виджете «Расписание с фото»: добавь его на рабочий стол отдельно.", 12f, MUTED), full(4))
+        look.addView(tv("Своё фото станет фоном виджета расписания.", 12f, MUTED), full(4))
         val photoRow = LinearLayout(this)
         photoRow.addView(iconBtn(this, "camera", "Выбрать фото", YEL, CARD) {
             startActivityForResult(android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).setType("image/*"), 77)
@@ -391,6 +388,19 @@ class MainActivity : Activity() {
             android.widget.Toast.makeText(this, "Фото убрано", android.widget.Toast.LENGTH_SHORT).show()
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
         look.addView(photoRow, full(8))
+        look.addView(tv("Копия данных", 16f, Color.WHITE), full(16))
+        look.addView(tv("Расписание, оценки, ДЗ и настройки одним файлом. Пригодится, если приложение придётся переустановить.", 12f, MUTED), full(4))
+        val backupRow = LinearLayout(this)
+        backupRow.addView(iconBtn(this, "download", "Сохранить", YEL, CARD) {
+            startActivityForResult(android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/json")
+                .putExtra(android.content.Intent.EXTRA_TITLE, "dnevnik-kopiya.json"), 78)
+        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(8) })
+        backupRow.addView(iconBtn(this, "file", "Восстановить", CHIP, Color.WHITE) {
+            startActivityForResult(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*"), 79)
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        look.addView(backupRow, full(8))
         look.addView(tv("Размер текста", 16f, Color.WHITE), full(16))
         val sizes = LinearLayout(this)
         fun drawSizes() {
@@ -407,6 +417,13 @@ class MainActivity : Activity() {
         drawSizes()
         look.addView(sizes, full(8))
         toggle(look, "Эффекты (снег и т. п.)", p.snow) { p.snow = it }
+
+        val about = card("ПРИЛОЖЕНИЕ")
+        about.addView(tv("Версия ${AppUpdate.versionName(this)}", 14f, MUTED), full(10))
+        about.addView(iconBtn(this, "download", "Проверить обновление", YEL, CARD) { AppUpdate.check(this) }, full(10))
+        about.addView(tv("Репозиторий: ${AppUpdate.repo(this).ifEmpty { "не указан" }}. Нажми, чтобы изменить.", 12f, MUTED).apply {
+            setOnClickListener { AppUpdate.askRepo(this@MainActivity) }
+        }, full(10))
 
         box.addView(tv("Готово", 16f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
@@ -427,8 +444,20 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(request: Int, result: Int, data: android.content.Intent?) {
         super.onActivityResult(request, result, data)
-        if (request != 77 || result != RESULT_OK) return
+        if (result != RESULT_OK) return
         val uri = data?.data ?: return
+        if (request == 78) {
+            val ok = runCatching { contentResolver.openOutputStream(uri)!!.use { it.write(Backup.export(this).toByteArray()) } }.isSuccess
+            android.widget.Toast.makeText(this, if (ok) "Копия сохранена" else "Не удалось сохранить", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (request == 79) {
+            val ok = runCatching { Backup.import(this, contentResolver.openInputStream(uri)!!.use { it.reader().readText() }) }.getOrDefault(false)
+            android.widget.Toast.makeText(this, if (ok) "Данные восстановлены" else "Это не копия Дневника", android.widget.Toast.LENGTH_LONG).show()
+            if (ok) { ScheduleWidget.refresh(this); recreate() }
+            return
+        }
+        if (request != 77) return
         Thread {
             val ok = runCatching { PhotoWidget.savePhoto(this, uri) }.isSuccess
             runOnUiThread {

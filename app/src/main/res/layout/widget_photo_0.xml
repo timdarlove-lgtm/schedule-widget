@@ -90,14 +90,14 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/range"
+            <Chronometer
+                android:id="@+id/cd"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:singleLine="true"
                 android:textColor="#FFFFFF"
-                android:textSize="34sp"
+                android:textSize="36sp"
                 android:textStyle="bold" />
 
             <LinearLayout
@@ -110,19 +110,11 @@
                     android:id="@+id/day"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:singleLine="true"
+                    android:maxLines="2"
                     android:textColor="#E6FFFFFF"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
-                <Chronometer
-                    android:id="@+id/cd"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:textColor="#FFD23F"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 

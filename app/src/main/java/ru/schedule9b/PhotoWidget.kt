@@ -140,7 +140,7 @@ class PhotoWidget : AppWidgetProvider() {
                 span = "${Schedule.hm(s0)}–${Schedule.hm(e0)}"
                 durMin = e0 - s0
                 label = if (st.subj.isEmpty()) "ОКНО" else "ИДЁТ ${st.cur + 1} УРОК"
-                untilText = "До звонка"
+                untilText = if (st.subj.isEmpty()) "до конца окна" else "до конца урока"
             } else if (cd != null && st.kicker.startsWith("Перемена")) {
                 val startMin = cd.hour * 60 + cd.minute
                 val j = slots.indexOfFirst { it.first == startMin }
@@ -150,7 +150,7 @@ class PhotoWidget : AppWidgetProvider() {
                     durMin = startMin - prevEnd
                 }
                 label = "ПЕРЕМЕНА"
-                untilText = "До урока"
+                untilText = "до конца перемены"
             } else if (cd != null && st.kicker.startsWith("До начала")) {
                 val startMin = cd.hour * 60 + cd.minute
                 val j = slots.indexOfFirst { it.first == startMin }
@@ -159,9 +159,10 @@ class PhotoWidget : AppWidgetProvider() {
                     durMin = slots[j].second - slots[j].first
                 }
                 label = "ДО НАЧАЛА УРОКОВ"
-                untilText = "До начала"
+                untilText = "до начала уроков"
             }
             if (durMin > 0) label += " · $durMin МИН"
+            if (span.isNotEmpty()) untilText += " · $span"
             txt(R.id.kicker, label, 11f, Color.argb(204, 255, 255, 255))
 
             val name = if (st.subj.isNotEmpty()) st.subj else st.title
@@ -178,18 +179,14 @@ class PhotoWidget : AppWidgetProvider() {
             val titleSp = ((leftDp - 50f) / (0.62f * k * max(longest, 1))).coerceIn(12f, 20f)
             txt(R.id.title, name, titleSp, Color.WHITE)
 
-            if (span.isNotEmpty()) {
-                val spanSp = (leftDp / (0.6f * k * span.length)).coerceIn(18f, 34f)
-                rv.setViewVisibility(R.id.range, View.VISIBLE)
-                txt(R.id.range, span, spanSp, Color.WHITE)
-            } else rv.setViewVisibility(R.id.range, View.GONE)
-
             txt(R.id.day, untilText, 14f, Color.argb(230, 255, 255, 255))
-            if (st.countdownTo != null) {
-                val ms = Duration.between(now, st.countdownTo).toMillis()
+            if (cd != null) {
+                // крупный обратный отсчёт: сколько осталось до конца урока или перемены
+                val ms = Duration.between(now, cd).toMillis()
+                val cdSp = (leftDp / (0.62f * k * 5.5f)).coerceIn(24f, 42f)
                 rv.setViewVisibility(R.id.cd, View.VISIBLE)
-                rv.setTextColor(R.id.cd, pal.accent)
-                rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, 14f * k)
+                rv.setTextColor(R.id.cd, Color.WHITE)
+                rv.setTextViewTextSize(R.id.cd, TypedValue.COMPLEX_UNIT_SP, cdSp * k)
                 rv.setChronometerCountDown(R.id.cd, true)
                 rv.setChronometer(R.id.cd, SystemClock.elapsedRealtime() + ms, null, true)
             } else rv.setViewVisibility(R.id.cd, View.GONE)

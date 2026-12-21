@@ -134,8 +134,7 @@ class ScheduleWidget : AppWidgetProvider() {
         fun refresh(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
-            val photoIds = mgr.getAppWidgetIds(ComponentName(context, PhotoWidget::class.java))
-            if (ids.isEmpty() && photoIds.isEmpty()) return
+            if (ids.isEmpty()) return
 
             val now = LocalDateTime.now()
             Schedule.load(context)
@@ -143,7 +142,7 @@ class ScheduleWidget : AppWidgetProvider() {
             val d = context.resources.displayMetrics.density
             val land = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-            for (id in ids + photoIds) {
+            for (id in ids) {
                 val o = mgr.getAppWidgetOptions(id)
                 var wDp = o.getInt(
                     if (land) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0
@@ -156,7 +155,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 val s = min(1f, 1100f / max(wDp * d, hDp * d))
                 val w = max(100, (wDp * d * s).toInt())
                 val h = max(60, (hDp * d * s).toInt())
-                mgr.updateAppWidget(id, if (id in photoIds) PhotoWidget.build(context, w, h, s, now, st) else build(context, w, h, s, now, st))
+                mgr.updateAppWidget(id, PhotoWidget.build(context, w, h, s, now, st))
             }
 
             // Следующее обновление — в момент смены урока/перемены
