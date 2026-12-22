@@ -98,7 +98,7 @@ object Ai {
 
     /** Фото сжимается до 1600 px и уходит как base64. */
     fun encode(c: Context, uri: Uri): String {
-        val bmp: Bitmap = Ocr.loadBitmap(c, uri, 1600)
+        val bmp: Bitmap = Ocr.loadBitmap(c, uri, 2048)
         val bos = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 82, bos)
         return Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)

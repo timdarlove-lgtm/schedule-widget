@@ -303,15 +303,99 @@ object Ocr {
         return if (abs(bestA) < 0.4f) 0f else bestA
     }
 
+    // ---------- линии таблицы ----------
+
+    class Grid(val xs: List<Int>, val ys: List<Int>) {
+        val cells: Int get() = max(0, xs.size - 1) * max(0, ys.size - 1)
+        val isTable: Boolean get() = xs.size >= 3 && ys.size >= 3 && cells <= 90
+    }
+
+    /** Стирает рамки и линии (из-за них появляются «| _ ]» и случайные буквы) и запоминает сетку таблицы. */
+    fun removeLines(src: Bitmap): Pair<Bitmap, Grid> {
+        val w = src.width
+        val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        val dark = BooleanArray(w * h) { (px[it] and 255) < 150 }
+        val mask = BooleanArray(w * h)
+        val minH = max(80, w / 10)
+        val minV = max(80, h / 16)
+        val longH = ArrayList<Int>()
+        val longV = ArrayList<Int>()
+
+        for (y in 1 until h - 1) {
+            var x = 0
+            var longest = 0
+            while (x < w) {
+                if (!(dark[y * w + x] || dark[(y - 1) * w + x] || dark[(y + 1) * w + x])) { x++; continue }
+                var e = x
+                while (e < w && (dark[y * w + e] || dark[(y - 1) * w + e] || dark[(y + 1) * w + e])) e++
+                if (e - x >= minH) for (i in x until e) {
+                    mask[y * w + i] = true; mask[(y - 1) * w + i] = true; mask[(y + 1) * w + i] = true
+                }
+                longest = max(longest, e - x)
+                x = e
+            }
+            if (longest >= w * 35 / 100) longH.add(y)
+        }
+        for (x in 1 until w - 1) {
+            var y = 0
+            var longest = 0
+            while (y < h) {
+                if (!(dark[y * w + x] || dark[y * w + x - 1] || dark[y * w + x + 1])) { y++; continue }
+                var e = y
+                while (e < h && (dark[e * w + x] || dark[e * w + x - 1] || dark[e * w + x + 1])) e++
+                if (e - y >= minV) for (i in y until e) {
+                    mask[i * w + x] = true; mask[i * w + x - 1] = true; mask[i * w + x + 1] = true
+                }
+                longest = max(longest, e - y)
+                y = e
+            }
+            if (longest >= max(200, h / 5)) longV.add(x)
+        }
+        for (i in px.indices) if (mask[i]) px[i] = Color.WHITE
+        val out = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+        return out to Grid(cluster(longV), cluster(longH))
+    }
+
+    // соседние строки пикселей одной толстой линии сводим в одну координату
+    private fun cluster(v: List<Int>): List<Int> {
+        val res = ArrayList<Int>()
+        var start = -100
+        var last = -100
+        for (p in v) {
+            if (p - last > 10) {
+                if (last >= 0) res.add((start + last) / 2)
+                start = p
+            }
+            last = p
+        }
+        if (last >= 0) res.add((start + last) / 2)
+        return res
+    }
+
     // ---------- чтение ----------
 
     /** Читает фото несколькими способами и берёт лучший результат. */
     fun scan(ctx: Context, src: Bitmap, table: Boolean, withEng: Boolean): Result {
-        val prepared = prepare(src)
+        val (prepared, grid) = removeLines(prepare(src))
         OcrEngine(ctx, withEng).use { eng ->
+            // таблица расписания: каждую клетку читаем отдельно, так намного точнее
+            if (table && grid.isTable) {
+                val cells = eng.runCells(prepared, grid)
+                if (good(cells) >= 6) return cells
+            }
             var best = eng.run(prepared, 3)
             if (table) {
                 val r = eng.run(prepared, 11)
+                if (good(r) > good(best)) best = r
+            }
+            // мелкий текст увеличиваем и читаем ещё раз
+            val medH = median(best.words.filter { usable(it) }.map { it.h.toFloat() })
+            if (medH > 0f && medH < 24f && prepared.width < 2400) {
+                val k = min(2f, 32f / medH)
+                val up = Bitmap.createScaledBitmap(prepared, (prepared.width * k).toInt(), (prepared.height * k).toInt(), true)
+                val r = eng.run(up, 3)
                 if (good(r) > good(best)) best = r
             }
             if (best.conf < 45) {
@@ -388,6 +472,41 @@ class OcrEngine(private val ctx: Context, withEng: Boolean) : Closeable {
         ensureRus(ctx)
         val eng = withEng && ensureEng(ctx)
         check(tess.init(ctx.filesDir.absolutePath, if (eng) "rus+eng" else "rus")) { "не удалось запустить распознавание" }
+        tess.setVariable("user_defined_dpi", "300")
+    }
+
+    /** Читает клетки таблицы по одной; координаты слов переводит обратно в координаты фото. */
+    fun runCells(bmp: Bitmap, grid: Ocr.Grid): Ocr.Result {
+        val words = ArrayList<Ocr.Word>()
+        var confSum = 0
+        var read = 0
+        val pad = 16
+        for (row in 0 until grid.ys.size - 1) for (col in 0 until grid.xs.size - 1) {
+            val x0 = grid.xs[col] + 4
+            val y0 = grid.ys[row] + 4
+            val cw = grid.xs[col + 1] - 4 - x0
+            val ch = grid.ys[row + 1] - 4 - y0
+            if (cw < 30 || ch < 18 || x0 + cw > bmp.width || y0 + ch > bmp.height) continue
+            val cell = Bitmap.createBitmap(bmp, x0, y0, cw, ch)
+            val px = IntArray(cw * ch)
+            cell.getPixels(px, 0, cw, 0, 0, cw, ch)
+            if (px.count { (it and 255) < 128 } < max(20, cw * ch / 300)) continue  // пустая клетка
+            val k = if (ch < 90) 2f else 1f
+            val scaled = if (k > 1f) Bitmap.createScaledBitmap(cell, (cw * k).toInt(), (ch * k).toInt(), true) else cell
+            val framed = Bitmap.createBitmap(scaled.width + pad * 2, scaled.height + pad * 2, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(framed)
+            canvas.drawColor(Color.WHITE)
+            canvas.drawBitmap(scaled, pad.toFloat(), pad.toFloat(), null)
+            val r = run(framed, 6)
+            val good = r.words.filter { Ocr.usable(it) }
+            for (wd in good) words.add(Ocr.Word(
+                wd.text,
+                x0 + ((wd.l - pad) / k).toInt(), y0 + ((wd.t - pad) / k).toInt(),
+                x0 + ((wd.r - pad) / k).toInt(), y0 + ((wd.b - pad) / k).toInt(), wd.conf
+            ))
+            if (good.isNotEmpty()) { confSum += r.conf; read++ }
+        }
+        return Ocr.Result(words.joinToString(" ") { it.text }, words, if (read > 0) confSum / read else 0)
     }
 
     fun run(bmp: Bitmap, psm: Int): Ocr.Result {
@@ -435,8 +554,10 @@ class OcrEngine(private val ctx: Context, withEng: Boolean) : Closeable {
             c.readTimeout = 25000
             if (c.responseCode != 200) return@runCatching false
             val tmp = File(target.parentFile, target.name + ".dl")
+            val expected = c.contentLengthLong
             c.inputStream.use { i -> tmp.outputStream().use { i.copyTo(it) } }
-            if (tmp.length() > minBytes) { target.delete(); tmp.renameTo(target); true } else { tmp.delete(); false }
+            val whole = expected <= 0 || tmp.length() == expected
+            if (whole && tmp.length() > minBytes) { target.delete(); tmp.renameTo(target); true } else { tmp.delete(); false }
         }.getOrDefault(false)
 
         /** Русская модель. Один раз пробуем скачать точную (best), иначе остаётся встроенная. */
@@ -448,7 +569,7 @@ class OcrEngine(private val ctx: Context, withEng: Boolean) : Closeable {
             val tried = File(d, "rus.try")
             if (!best.exists() && System.currentTimeMillis() - tried.lastModified() > 3_600_000L) {
                 tried.writeText("x")
-                if (download(BEST, model, max(model.length() * 3 / 2, 4_000_000L))) best.writeText("ok")
+                if (download(BEST, model, max(model.length() * 6 / 5, 3_000_000L))) best.writeText("ok")
             }
         }
 
