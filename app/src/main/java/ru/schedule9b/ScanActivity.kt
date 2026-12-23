@@ -26,7 +26,7 @@ class ScanActivity : Activity() {
     private var hwMode = false
     private var aiWeek: MutableMap<Int, List<String>>? = null
     private var aiHw: List<Pair<String, String>>? = null
-    private val dayNames = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница")
+    private val dayNames get() = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота").take(Schedule.lastDay)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +61,7 @@ class ScanActivity : Activity() {
             startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("*/*")
                 .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "text/plain")), 2)
         }
+        Schedule.load(this)
         val items = if (hwMode) Schedule.days.values.flatten().filter { it.isNotEmpty() }.distinct() else dayNames
         choice = Spinner(this).apply {
             adapter = ArrayAdapter(this@ScanActivity, android.R.layout.simple_spinner_dropdown_item, items)
@@ -154,7 +155,8 @@ class ScanActivity : Activity() {
     }
 
     private fun applyWeek(p: ScheduleParser.Parsed, rawText: String, conf: Int): String {
-        val found = p.week.filterKeys { it in 1..5 }
+        val skippedSat = !Schedule.saturday && p.week[6]?.any { it.isNotEmpty() } == true
+        val found = p.week.filterKeys { it in 1..Schedule.lastDay }
             .mapValues { it.value.take(Schedule.slots.size) }
             .filterValues { l -> l.any { it.isNotEmpty() } }
         val acc = if (conf >= 0) " Точность чтения $conf%." else ""
@@ -169,6 +171,7 @@ class ScanActivity : Activity() {
         runOnUiThread {
             status.text = "Распознал дни: ${found.keys.sorted().joinToString(", ") { dayNames[it - 1] }}.$acc " +
                 (if (unc.isNotEmpty()) "Не уверен в: ${unc.take(4).joinToString(", ")}. Проверь. " else "") +
+                (if (skippedSat) "Субботу пропустил: её можно включить в настройках. " else "") +
                 "Листай дни сверху, потом «Сохранить»: сохранятся все дни."
         }
         val sel = choice.selectedItemPosition + 1
@@ -207,6 +210,8 @@ class ScanActivity : Activity() {
                 "Ты читаешь фото школьного расписания. Верни ТОЛЬКО JSON без пояснений.",
                 "На фото расписание уроков. Верни JSON вида {\"1\":[...],\"2\":[...],\"3\":[...],\"4\":[...],\"5\":[...]}. " +
                     "Ключ — день недели (1 понедельник … 5 пятница), значение — список уроков сверху вниз, только названия, " +
+                    (if (Schedule.saturday) "суббота это ключ 6, " else "субботу не включай, ") +
+                    "названия дней в уроки не пиши, " +
                     "без номеров и времени. Если урока нет (окно) — \"-\". Исправь опечатки. " +
                     "Названия бери из этого списка, если подходят: ${subjectsList().joinToString(", ")}.", img)
             val j = try { Ai.json(r) } catch (e: org.json.JSONException) {
@@ -214,10 +219,10 @@ class ScanActivity : Activity() {
                     "Верни JSON вида {\"1\":[...],\"2\":[...],\"3\":[...],\"4\":[...],\"5\":[...]} со списками уроков по дням.", img))
             }
             val week = mutableMapOf<Int, List<String>>()
-            for (d in 1..5) {
+            for (d in 1..Schedule.lastDay) {
                 val a = j.optJSONArray("$d") ?: continue
                 week[d] = (0 until a.length()).map { a.getString(it).trim().let { s -> if (s == "-" || s.equals("окно", true)) "" else ScheduleParser.normalize(s, subjectsList()) } }
-                    .dropLastWhile { it.isEmpty() }.take(Schedule.slots.size)
+                    .takeWhile { !ScheduleParser.isDayWord(it) }.dropLastWhile { it.isEmpty() }.take(Schedule.slots.size)
             }
             require(week.isNotEmpty()) { "расписание не найдено" }
             aiWeek = week

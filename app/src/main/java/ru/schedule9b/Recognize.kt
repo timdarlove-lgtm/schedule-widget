@@ -105,7 +105,15 @@ object Subjects {
     fun match(raw: String, known: List<String> = emptyList()): Match? {
         val n = norm(raw)
         if (n.length < 2) return null
-        val b = bestCanon(n) ?: return null
+        var own: Match? = null
+        for (k in known) {
+            val sc = sim(n, norm(k))
+            val o = own
+            if (sc >= 0.75 && (o == null || sc > o.score)) own = Match(k, sc)
+        }
+        val b = bestCanon(n) ?: return own
+        val mine = own
+        if (mine != null && mine.score >= b.score) return mine
         for (k in known) {
             val kb = bestCanon(norm(k))
             if (kb != null && kb.name == b.name && kb.score >= 0.85) return Match(k, b.score)
@@ -598,6 +606,8 @@ object ScheduleParser {
     fun dayOf(tok: String): Int {
         val n = Subjects.norm(tok)
         if (n.length < 2) return 0
+        // пометки выходного дня: не урок и не часть соседнего дня
+        if (Subjects.sim(n, "казарла") >= 0.75 || Subjects.sim(n, "выходной") >= 0.75) return 7
         for ((d, al) in days) {
             val full = al[0]
             if (n.length <= 3) {
@@ -645,7 +655,7 @@ object ScheduleParser {
     }
 
     private fun lessonsFromLines(raw: List<String>, known: List<String>, unc: MutableList<String>): List<String> {
-        val cleaned = raw.map { if (isWindow(it)) WIN else Subjects.cleanLesson(it) }.filter { it.isNotEmpty() }
+        val cleaned = raw.filterNot { isDayWord(it) }.map { if (isWindow(it)) WIN else Subjects.cleanLesson(it) }.filter { it.isNotEmpty() }
         val res = ArrayList<String>()
         for (c in mergeWrapped(cleaned, known)) {
             if (c == WIN) { res.add(""); continue }
@@ -670,69 +680,86 @@ object ScheduleParser {
                 if (o == null || w.conf > o.conf) best[d] = w
             }
         }
-        val heads = best.entries.sortedBy { it.value.cx }.map { it.key to it.value }
-        if (heads.size >= 3) {
-            val ys = Ocr.median(heads.map { it.second.cy })
-            val row = heads.filter { abs(it.second.cy - ys) <= 2f * medH }
-            if (row.size >= 3) return Parsed(parseColumns(words, row, medH, known, unc), unc)
+        // Дни могут стоять в несколько рядов (например, Пн Вт Ср сверху, Чт Пт Сб снизу)
+        val heads = best.entries.map { it.key to it.value }.sortedBy { it.second.cy }
+        val rows = ArrayList<MutableList<Pair<Int, Ocr.Word>>>()
+        for (h in heads) {
+            val last = rows.lastOrNull()
+            if (last != null && abs(h.second.cy - last[0].second.cy) <= 2f * medH) last.add(h) else rows.add(mutableListOf(h))
         }
+        if (rows.any { it.size >= 2 }) return Parsed(parseBlocks(words, rows, medH, known, unc), unc)
         val lines = Ocr.groupLines(words, medH).map { it.text() }
         return Parsed(sectionsFromLines(lines, known, unc), unc)
     }
 
     private fun numOf(w: Ocr.Word): Int = w.text.filter { it.isDigit() }.toIntOrNull() ?: 0
 
-    private fun parseColumns(
-        words: List<Ocr.Word>, row: List<Pair<Int, Ocr.Word>>, medH: Float,
+    // Каждый заголовок дня забирает только свою колонку и только до следующего ряда заголовков
+    private fun parseBlocks(
+        words: List<Ocr.Word>, rows: List<List<Pair<Int, Ocr.Word>>>, medH: Float,
         known: List<String>, unc: MutableList<String>
     ): Map<Int, List<String>> {
-        val xs = row.map { it.second.cx }
-        val hy = row.maxOf { it.second.b }
+        val centers = ArrayList<Float>()
+        for (x in rows.flatten().map { it.second.cx }.sorted()) {
+            if (centers.isEmpty() || x - centers.last() > medH * 3) centers.add(x)
+            else centers[centers.size - 1] = (centers.last() + x) / 2f
+        }
+        if (centers.size < 2) return emptyMap()
         val los = ArrayList<Float>()
         val his = ArrayList<Float>()
-        for (i in xs.indices) {
-            los.add(if (i > 0) (xs[i - 1] + xs[i]) / 2f else xs[i] - (xs[1] - xs[0]) / 2f)
-            his.add(if (i + 1 < xs.size) (xs[i] + xs[i + 1]) / 2f else xs[i] + (xs[xs.size - 1] - xs[xs.size - 2]) / 2f)
+        for (i in centers.indices) {
+            los.add(if (i > 0) (centers[i - 1] + centers[i]) / 2f else centers[0] - (centers[1] - centers[0]) / 2f)
+            his.add(
+                if (i + 1 < centers.size) (centers[i] + centers[i + 1]) / 2f
+                else centers[i] + (centers[i] - centers[i - 1]) / 2f
+            )
         }
-        val body = words.filter { it.cy > hy + 0.3f * medH }
         val reNum = Regex("\\d{1,2}[.)]?")
-        val nums = body.filter { it.cx < los[0] && reNum.matches(it.text.trim()) && numOf(it) in 1..11 }.sortedBy { it.cy }
-        var rowMode = false
-        if (nums.size >= 3) {
-            rowMode = (0 until nums.size - 1).all { numOf(nums[it]) < numOf(nums[it + 1]) }
-        }
         val week = HashMap<Int, List<String>>()
-        for (idx in row.indices) {
-            val d = row[idx].first
-            if (d > 5) continue
-            val cw = body.filter { it.cx >= los[idx] && it.cx < his[idx] && it !in nums }
-            val lines = Ocr.groupLines(cw, medH)
-            val lessons: MutableList<String>
-            if (rowMode) {
-                val sp = Ocr.median((0 until nums.size - 1).map { nums[it + 1].cy - nums[it].cy }).let { if (it > 0f) it else medH * 3 }
-                val maxN = numOf(nums.last())
-                val cells = HashMap<Int, MutableList<String>>()
-                for (l in lines) {
-                    var j = 0
-                    for (k in nums.indices) if (abs(nums[k].cy - l.cy) < abs(nums[j].cy - l.cy)) j = k
-                    if (abs(nums[j].cy - l.cy) <= 0.6f * sp) cells.getOrPut(numOf(nums[j])) { ArrayList() }.add(l.text())
-                }
-                lessons = ArrayList()
-                for (n in 1..maxN) {
-                    val c = cells[n]
-                    if (c == null) lessons.add("") else {
-                        val (name, ok) = lessonFrom(c.joinToString(" "), known)
-                        if (!ok && name.isNotEmpty()) unc.add(name)
-                        lessons.add(name)
+        for (r in rows.indices) {
+            val top = rows[r].maxOf { it.second.b }
+            val bottom = if (r + 1 < rows.size) rows[r + 1].minOf { it.second.t }.toFloat() else Float.MAX_VALUE
+            val body = words.filter { it.cy > top + 0.3f * medH && it.cy < bottom - 0.2f * medH }
+            val nums = body.filter { it.cx < los[0] && reNum.matches(it.text.trim()) && numOf(it) in 1..11 }.sortedBy { it.cy }
+            val rowMode = nums.size >= 3 && (0 until nums.size - 1).all { numOf(nums[it]) < numOf(nums[it + 1]) }
+            for ((d, head) in rows[r]) {
+                if (d > 6) continue
+                var col = 0
+                for (k in centers.indices) if (abs(centers[k] - head.cx) < abs(centers[col] - head.cx)) col = k
+                val cw = body.filter { it.cx >= los[col] && it.cx < his[col] && it !in nums }
+                val lines = Ocr.groupLines(cw, medH)
+                val lessons: MutableList<String>
+                if (rowMode) {
+                    val sp = Ocr.median((0 until nums.size - 1).map { nums[it + 1].cy - nums[it].cy }).let { if (it > 0f) it else medH * 3 }
+                    val cells = HashMap<Int, MutableList<String>>()
+                    for (l in lines) {
+                        var j = 0
+                        for (k in nums.indices) if (abs(nums[k].cy - l.cy) < abs(nums[j].cy - l.cy)) j = k
+                        if (abs(nums[j].cy - l.cy) <= 0.6f * sp) cells.getOrPut(numOf(nums[j])) { ArrayList() }.add(l.text())
                     }
+                    lessons = ArrayList()
+                    for (n in 1..numOf(nums.last())) {
+                        val c = cells[n]
+                        if (c == null) lessons.add("") else {
+                            val (name, ok) = lessonFrom(c.joinToString(" "), known)
+                            if (!ok && name.isNotEmpty()) unc.add(name)
+                            lessons.add(if (isDayWord(name)) "" else name)
+                        }
+                    }
+                    while (lessons.isNotEmpty() && lessons.last().isEmpty()) lessons.removeAt(lessons.size - 1)
+                } else {
+                    lessons = lessonsFromLines(lines.map { it.text() }, known, unc).toMutableList()
                 }
-                while (lessons.isNotEmpty() && lessons.last().isEmpty()) lessons.removeAt(lessons.size - 1)
-            } else {
-                lessons = lessonsFromLines(lines.map { it.text() }, known, unc).toMutableList()
+                week[d] = lessons
             }
-            week[d] = lessons
         }
         return week
+    }
+
+    /** Одинокое название дня (или «Казарла»), которое не должно попадать в уроки. */
+    fun isDayWord(s: String): Boolean {
+        val t = s.trim()
+        return t.isNotEmpty() && !t.contains(' ') && dayOf(t) > 0
     }
 
     private fun splitInline(s: String) = s.split(Regex("[,;]")).map { it.trim() }.filter { it.isNotEmpty() }
@@ -757,11 +784,11 @@ object ScheduleParser {
         }
         val week = HashMap<Int, List<String>>()
         for ((d, ls) in buf) {
-            if (d == 6 || d == 7) continue
+            if (d == 7) continue
             week[d] = lessonsFromLines(ls, known, unc)
         }
         // строки до первого дня нужны только когда дней нет совсем
-        if (week.keys.any { it in 1..5 }) week.remove(0)
+        if (week.keys.any { it in 1..6 }) week.remove(0)
         return week
     }
 

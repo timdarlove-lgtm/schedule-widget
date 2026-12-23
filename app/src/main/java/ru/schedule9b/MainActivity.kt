@@ -42,8 +42,8 @@ class MainActivity : Activity() {
     private val MUTED = Color.parseColor("#98A2C0")
     private val SOFT = Color.parseColor("#C9D0E6")
     private val YEL by lazy { Themes.current(this).accent }
-    private val SH = listOf("", "Пн", "Вт", "Ср", "Чт", "Пт")
-    private val FULL = listOf("", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница")
+    private val SH = listOf("", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
+    private val FULL = listOf("", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
     private lateinit var progTrack: LinearLayout
     private lateinit var progFill: View
 
@@ -68,7 +68,8 @@ class MainActivity : Activity() {
         window.statusBarColor = BG
         window.navigationBarColor = BG
         val today = LocalDateTime.now().dayOfWeek.value
-        sel = if (today in 1..5) today else 1
+        Schedule.load(this)
+        sel = if (today in 1..Schedule.lastDay) today else 1
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -197,9 +198,9 @@ class MainActivity : Activity() {
         chips.removeAllViews()
         val now = LocalDate.now()
         var monday = now.with(DayOfWeek.MONDAY)
-        if (now.dayOfWeek.value >= 6) monday = monday.plusWeeks(1)
+        if (now.dayOfWeek.value > Schedule.lastDay) monday = monday.plusWeeks(1)
         val todayDow = now.dayOfWeek.value
-        for (d in 1..5) {
+        for (d in 1..Schedule.lastDay) {
             val on = d == sel
             val isToday = d == todayDow
             val date = monday.plusDays((d - 1).toLong())
@@ -321,6 +322,13 @@ class MainActivity : Activity() {
         }, full(10))
         toggle(study, "Записывать ДЗ (нажми на урок)", p.writeHw) { p.writeHw = it }
         toggle(study, "ДЗ в виджете", p.showHw) { p.showHw = it }
+        toggle(study, "Суббота учебный день", Schedule.saturday) {
+            Schedule.setSaturday(this, it)
+            if (sel > Schedule.lastDay) sel = 1
+            drawnKey = ""
+            drawChips()
+            changed()
+        }
 
         val look = card("ОФОРМЛЕНИЕ")
         look.addView(tv("Стиль", 16f, Color.WHITE), full(10))

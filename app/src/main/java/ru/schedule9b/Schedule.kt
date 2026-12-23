@@ -16,13 +16,19 @@ object Schedule {
     var slots: List<Pair<Int, Int>> = defaultSlots
         private set
 
-    // 1 = понедельник ... 5 = пятница. Пустая строка = окно.
+    /** Суббота учебная только если включена в настройках. */
+    var saturday = false
+        private set
+    val lastDay: Int get() = if (saturday) 6 else 5
+
+    // 1 = понедельник ... 6 = суббота. Пустая строка = окно.
     private val defaults: Map<Int, List<String>> = mapOf(
         1 to listOf("Разговор о важном / БДК", "Русский язык", "Физика", "ОБЗР", "Математика", "Литература", "Физ-ра", "Вел. дост. Куб", "Ком. мир"),
         2 to listOf("Английский язык", "Химия", "Литература", "Математика", "История", "Математика", "География", "", "ТКК"),
         3 to listOf("Математика", "Биология", "Информатика", "Физика", "Обществознание", "Английский язык", "Проектная", "История и сов."),
         4 to listOf("Русский язык", "Биология", "Литература", "Химия", "История", "Математика", "Физ-ра", "Россия — мои горизонты"),
-        5 to listOf("Труды", "География", "Физика", "Русский язык", "Английский язык", "Математика", "Физ-ра", "Практикум по геометрии")
+        5 to listOf("Труды", "География", "Физика", "Русский язык", "Английский язык", "Математика", "Физ-ра", "Практикум по геометрии"),
+        6 to emptyList<String>()
     )
 
     var days: Map<Int, List<String>> = defaults
@@ -31,8 +37,10 @@ object Schedule {
     fun load(context: android.content.Context) {
         val p = context.getSharedPreferences("schedule", android.content.Context.MODE_PRIVATE)
         slots = p.getString("slots", null)?.let { parseSlots(it) } ?: defaultSlots
+        saturday = p.getBoolean("sat", false)
         days = defaults.mapValues { (d, list) ->
-            (p.getString("day$d", null)?.split("\n") ?: list).take(slots.size)
+            // названия дней, случайно попавшие в уроки при распознавании, отрезаем вместе с тем, что после них
+            (p.getString("day$d", null)?.split("\n") ?: list).takeWhile { !ScheduleParser.isDayWord(it) }.take(slots.size)
         }
     }
 
@@ -66,13 +74,19 @@ object Schedule {
         return out.ifEmpty { null }
     }
 
+    fun setSaturday(context: android.content.Context, on: Boolean) {
+        context.getSharedPreferences("schedule", android.content.Context.MODE_PRIVATE).edit().putBoolean("sat", on).apply()
+        load(context)
+    }
+
     fun hasLessons(d: Int) = days[d]?.any { it.isNotEmpty() } == true
-    val isEmpty: Boolean get() = (1..5).none { hasLessons(it) }
+    val isEmpty: Boolean get() = (1..lastDay).none { hasLessons(it) }
 
     /** Следующий учебный день после from (0 — с понедельника). -1, если расписание пустое. */
     fun nextDayWith(from: Int): Int {
-        for (k in 1..5) {
-            val d = ((from - 1 + k) % 5 + 5) % 5 + 1
+        val n = lastDay
+        for (k in 1..n) {
+            val d = ((from - 1 + k) % n + n) % n + 1
             if (hasLessons(d)) return d
         }
         return -1
@@ -116,7 +130,7 @@ object Schedule {
         if (isEmpty) {
             return State("Расписание пустое", "Добавь уроки", "Сфоткай расписание или введи вручную", null, midnight)
         }
-        if (dow >= 6) {
+        if (dow > lastDay) {
             val nd = nextDayWith(0)
             return State(
                 if (dow == 6) "Суббота" else "Воскресенье",

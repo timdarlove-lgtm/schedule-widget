@@ -131,7 +131,7 @@ object Look {
         }
 
         // Сегодня уже идёт или скоро начнётся урок
-        if (dow in 1..5 && st.countdownTo != null) {
+        if (dow in 1..Schedule.lastDay && st.countdownTo != null) {
             val l = Schedule.days[dow]!!
             val m = st.countdownTo.hour * 60 + st.countdownTo.minute
             return if (st.cur >= 0) {
@@ -156,7 +156,7 @@ object Look {
         }
 
         // Уроки закончились или выходной: показываем следующий учебный день
-        val nd = if (dow >= 6) Schedule.nextDayWith(0) else Schedule.nextDayWith(dow)
+        val nd = if (dow > Schedule.lastDay) Schedule.nextDayWith(0) else Schedule.nextDayWith(dow)
         if (nd > 0) addDay(nd, 0, true)
         return WState(st.kicker, st.subj, st.title, "", "", ups)
     }
