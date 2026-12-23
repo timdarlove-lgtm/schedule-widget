@@ -31,6 +31,9 @@ object Schedule {
         6 to emptyList<String>()
     )
 
+    /** Названия из школьного расписания по умолчанию: подсказка для распознавания. */
+    val defaultSubjects: List<String> get() = defaults.values.flatten().filter { it.isNotEmpty() }.distinct()
+
     var days: Map<Int, List<String>> = defaults
         private set
 

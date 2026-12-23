@@ -45,6 +45,10 @@
         <activity android:name=".AskActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:name=".GradeScanActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity android:name=".ReferenceActivity" android:exported="false"
             android:windowSoftInputMode="adjustPan"
             android:theme="@android:style/Theme.Material.NoActionBar" />

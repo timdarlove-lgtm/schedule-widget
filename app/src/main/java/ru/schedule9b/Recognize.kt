@@ -111,6 +111,12 @@ object Subjects {
             val o = own
             if (sc >= 0.75 && (o == null || sc > o.score)) own = Match(k, sc)
         }
+        if (own == null && n.length >= 4) {
+            val hits = (known.map { norm(it) to it } + index)
+                .filter { it.first.contains(n) && n.length * 2 >= it.first.length }
+                .map { it.second }.distinct()
+            if (hits.size == 1) own = Match(hits[0], 0.72)
+        }
         val b = bestCanon(n) ?: return own
         val mine = own
         if (mine != null && mine.score >= b.score) return mine
@@ -384,37 +390,90 @@ object Ocr {
 
     // ---------- чтение ----------
 
-    /** Читает фото несколькими способами и берёт лучший результат. */
-    fun scan(ctx: Context, src: Bitmap, table: Boolean, withEng: Boolean): Result {
-        val (prepared, grid) = removeLines(prepare(src))
+    /** Читает фото несколькими способами и берёт лучший результат. known — предметы, которые могут встретиться. */
+    fun scan(ctx: Context, src: Bitmap, table: Boolean, withEng: Boolean, known: List<String> = emptyList()): Result {
+        val raw = prepare(src)
+        val (clean, grid) = removeLines(raw)
         OcrEngine(ctx, withEng).use { eng ->
-            // таблица расписания: каждую клетку читаем отдельно, так намного точнее
+            // таблица расписания: каждую клетку читаем отдельно
             if (table && grid.isTable) {
-                val cells = eng.runCells(prepared, grid)
+                val cells = eng.runCells(clean, raw, grid, known)
                 if (good(cells) >= 6) return cells
             }
-            var best = eng.run(prepared, 3)
+            var image = clean
+            var best = eng.run(clean, 3)
             if (table) {
-                val r = eng.run(prepared, 11)
-                if (good(r) > good(best)) best = r
-            }
-            // мелкий текст увеличиваем и читаем ещё раз
-            val medH = median(best.words.filter { usable(it) }.map { it.h.toFloat() })
-            if (medH > 0f && medH < 24f && prepared.width < 2400) {
-                val k = min(2f, 32f / medH)
-                val up = Bitmap.createScaledBitmap(prepared, (prepared.width * k).toInt(), (prepared.height * k).toInt(), true)
-                val r = eng.run(up, 3)
+                val r = eng.run(clean, 11)
                 if (good(r) > good(best)) best = r
             }
             if (best.conf < 45) {
                 for (deg in intArrayOf(90, 270)) {
-                    val r = eng.run(rotate(prepared, deg.toFloat()), 3)
-                    if (good(r) > good(best)) best = r
+                    val turned = rotate(clean, deg.toFloat())
+                    val r = eng.run(turned, 3)
+                    if (good(r) > good(best)) { best = r; image = turned }
                 }
             }
-            return best
+            if (!table) return best
+            // сомнительные строки вырезаем, увеличиваем и читаем ещё раз
+            val words = refine(eng, image, if (image === clean) raw else image, best.words, known)
+            return Result(words.joinToString(" ") { it.text }, words, best.conf)
         }
     }
+
+    /** Насколько строка похожа на предмет или день недели (0..1). */
+    fun quality(t: String, known: List<String>): Double {
+        val c = Subjects.cleanLesson(t)
+        if (c.isEmpty()) return 0.0
+        if (ScheduleParser.dayOf(c.split(" ")[0]) > 0) return 1.0
+        return Subjects.match(c, known)?.score ?: 0.0
+    }
+
+    private fun refine(eng: OcrEngine, clean: Bitmap, raw: Bitmap, words: List<Word>, known: List<String>): List<Word> {
+        // берём все слова, даже неуверенные: иначе от «Физики» остаётся «зи»
+        val all = words.filter { w -> w.text.any { it.isLetterOrDigit() } && w.h > 6 }
+        if (all.isEmpty()) return words
+        val medH = median(all.map { it.h.toFloat() }).let { if (it > 0f) it else 20f }
+        val segments = ArrayList<List<Word>>()
+        for (line in groupLines(all, medH)) {
+            var cur = ArrayList<Word>()
+            for (w in line.words) {
+                val prev = cur.lastOrNull()
+                if (prev != null && (w.l - prev.r > medH * 1.6f || isNumber(w) || isNumber(prev))) {
+                    segments.add(cur)
+                    cur = ArrayList()
+                }
+                cur.add(w)
+            }
+            if (cur.isNotEmpty()) segments.add(cur)
+        }
+        val out = ArrayList<Word>()
+        var rereads = 0
+        for (seg in segments) {
+            if (seg.size == 1 && isNumber(seg[0])) { out.add(seg[0]); continue }
+            val l = seg.minOf { it.l }
+            val t = seg.minOf { it.t }
+            val r = seg.maxOf { it.r }
+            val b = seg.maxOf { it.b }
+            var text = seg.joinToString(" ") { it.text }
+            var conf = seg.sumOf { it.conf } / seg.size
+            var q = quality(text, known)
+            if (q < 0.85 && rereads < 70) {
+                rereads++
+                val h = max(b - t, medH.toInt())
+                for (img in listOf(clean, raw)) {
+                    val got = eng.readRegion(img, l - h * 3 / 2, t - h / 3, r + h * 3 / 2, b + h / 3, h, 7)
+                    val gq = quality(got.first, known)
+                    if (gq > q + 0.02) { q = gq; text = got.first; conf = got.second }
+                    if (q >= 0.85) break
+                }
+            }
+            if (q >= 0.7) conf = max(conf, 80)
+            out.add(Word(text, l, t, r, b, conf))
+        }
+        return out
+    }
+
+    private fun isNumber(w: Word) = w.text.all { it.isDigit() || it == '.' || it == ':' || it == ')' }
 
     private fun good(r: Result) = r.words.count { usable(it) && it.conf >= 60 }
 
@@ -483,36 +542,58 @@ class OcrEngine(private val ctx: Context, withEng: Boolean) : Closeable {
         tess.setVariable("user_defined_dpi", "300")
     }
 
-    /** Читает клетки таблицы по одной; координаты слов переводит обратно в координаты фото. */
-    fun runCells(bmp: Bitmap, grid: Ocr.Grid): Ocr.Result {
+    /** Увеличивает участок фото и читает его. Возвращает текст и уверенность. */
+    fun readRegion(img: Bitmap, left: Int, top: Int, right: Int, bottom: Int, textH: Int, psm: Int): Pair<String, Int> {
+        val x0 = left.coerceIn(0, img.width - 1)
+        val y0 = top.coerceIn(0, img.height - 1)
+        val w = right.coerceIn(x0 + 1, img.width) - x0
+        val h = bottom.coerceIn(y0 + 1, img.height) - y0
+        if (w < 8 || h < 8) return "" to 0
+        val k = (56f / max(1, textH)).coerceIn(1f, 4f)
+        val part = Bitmap.createBitmap(img, x0, y0, w, h)
+        val scaled = if (k > 1.05f) Bitmap.createScaledBitmap(part, (w * k).toInt(), (h * k).toInt(), true) else part
+        val pad = 24
+        val framed = Bitmap.createBitmap(scaled.width + pad * 2, scaled.height + pad * 2, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(framed)
+        canvas.drawColor(Color.WHITE)
+        canvas.drawBitmap(scaled, pad.toFloat(), pad.toFloat(), null)
+        val r = run(framed, psm)
+        val words = r.words.filter { wd -> wd.text.any { it.isLetterOrDigit() } }
+        return words.joinToString(" ") { it.text } to r.conf
+    }
+
+    /** Читает клетки таблицы по одной; если клетка читается плохо, пробует фото с линиями. */
+    fun runCells(clean: Bitmap, raw: Bitmap, grid: Ocr.Grid, known: List<String>): Ocr.Result {
         val words = ArrayList<Ocr.Word>()
         var confSum = 0
         var read = 0
-        val pad = 16
         for (row in 0 until grid.ys.size - 1) for (col in 0 until grid.xs.size - 1) {
-            val x0 = grid.xs[col] + 4
-            val y0 = grid.ys[row] + 4
-            val cw = grid.xs[col + 1] - 4 - x0
-            val ch = grid.ys[row + 1] - 4 - y0
-            if (cw < 30 || ch < 18 || x0 + cw > bmp.width || y0 + ch > bmp.height) continue
-            val cell = Bitmap.createBitmap(bmp, x0, y0, cw, ch)
+            val x0 = grid.xs[col] + 5
+            val y0 = grid.ys[row] + 5
+            val x1 = grid.xs[col + 1] - 5
+            val y1 = grid.ys[row + 1] - 5
+            val cw = x1 - x0
+            val ch = y1 - y0
+            if (cw < 30 || ch < 18 || x1 > clean.width || y1 > clean.height) continue
             val px = IntArray(cw * ch)
-            cell.getPixels(px, 0, cw, 0, 0, cw, ch)
+            clean.getPixels(px, 0, cw, x0, y0, cw, ch)
             if (px.count { (it and 255) < 128 } < max(20, cw * ch / 300)) continue  // пустая клетка
-            val k = if (ch < 90) 2f else 1f
-            val scaled = if (k > 1f) Bitmap.createScaledBitmap(cell, (cw * k).toInt(), (ch * k).toInt(), true) else cell
-            val framed = Bitmap.createBitmap(scaled.width + pad * 2, scaled.height + pad * 2, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(framed)
-            canvas.drawColor(Color.WHITE)
-            canvas.drawBitmap(scaled, pad.toFloat(), pad.toFloat(), null)
-            val r = run(framed, 6)
-            val good = r.words.filter { Ocr.usable(it) }
-            for (wd in good) words.add(Ocr.Word(
-                wd.text,
-                x0 + ((wd.l - pad) / k).toInt(), y0 + ((wd.t - pad) / k).toInt(),
-                x0 + ((wd.r - pad) / k).toInt(), y0 + ((wd.b - pad) / k).toInt(), wd.conf
-            ))
-            if (good.isNotEmpty()) { confSum += r.conf; read++ }
+            val textH = min(ch * 2 / 3, 44)
+            var text = ""
+            var conf = 0
+            var q = -1.0
+            for ((img, psm) in listOf(clean to 6, raw to 6, clean to 7)) {
+                val got = readRegion(img, x0, y0, x1, y1, textH, psm)
+                val gq = Ocr.quality(got.first, known)
+                if (got.first.isNotEmpty() && (gq > q + 0.02 || (gq >= q && got.second > conf))) { q = gq; text = got.first; conf = got.second }
+                if (q >= 0.85) break
+            }
+            if (text.isEmpty()) continue
+            if (q >= 0.7) conf = max(conf, 80)
+            if (conf < 35) continue
+            words.add(Ocr.Word(text, x0, y0, x1, y1, conf))
+            confSum += conf
+            read++
         }
         return Ocr.Result(words.joinToString(" ") { it.text }, words, if (read > 0) confSum / read else 0)
     }

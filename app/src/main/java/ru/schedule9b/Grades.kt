@@ -82,6 +82,10 @@ class GradesPanel(private val act: Activity) : LinearLayout(act) {
         val list = load()
 
         addView(tv("Калькулятор оценок", 22f, Color.WHITE, true))
+        addView(iconBtn(act, "camera", "Загрузить оценки по фото", th.accent, th.card) {
+            act.startActivity(android.content.Intent(act, GradeScanActivity::class.java))
+        }, lp(12))
+        addOverview()
         addView(IconLabel(act, "book", subject.ifEmpty { "Выбери предмет" }, 16f, Color.WHITE, start = true).apply {
             background = shape(th.chip, 14)
             setPadding(dp(16), dp(12), dp(16), dp(12))
@@ -201,6 +205,51 @@ class GradesPanel(private val act: Activity) : LinearLayout(act) {
                         .setNegativeButton("Отмена", null).show()
                 }
             }, lp(14))
+        }
+    }
+
+    // все предметы с оценками сразу: средний балл и итог
+    private fun addOverview() {
+        val names = sp.all.keys.filter { it.startsWith("g:") }.map { it.removePrefix("g:") }.sorted()
+        val rows = names.mapNotNull { name ->
+            val list = (sp.getString("g:$name", "") ?: "").split(";").mapNotNull {
+                val p = it.split(":")
+                val v = p.getOrNull(0)?.toIntOrNull()
+                val w = p.getOrNull(1)?.toFloatOrNull()
+                if (v == null || w == null) null else v to w
+            }
+            if (list.isEmpty()) null
+            else name to list.sumOf { it.first * it.second.toDouble() } / list.sumOf { it.second.toDouble() }
+        }
+        if (rows.isEmpty()) return
+        addView(tv("ВСЕ ПРЕДМЕТЫ", 13f, MUTED, true), lp(18))
+        val box = LinearLayout(act).apply { orientation = VERTICAL; background = shape(th.row, 18) }
+        for ((name, avg) in rows) {
+            val fin = floor(avg + 0.5).toInt().coerceIn(2, 5)
+            val row = LinearLayout(act).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                setOnClickListener {
+                    subject = name
+                    sp.edit().putString("subj", name).apply()
+                    build()
+                }
+            }
+            row.addView(tv(name, 15f, Color.WHITE, name == subject), LinearLayout.LayoutParams(0, WRAP, 1f))
+            row.addView(tv("%.2f".format(avg), 14f, SOFT), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(14) })
+            row.addView(tv("$fin", 20f, gradeColor(fin), true))
+            box.addView(row)
+        }
+        addView(box, lp(8))
+        addView(tv("ПО ПРЕДМЕТУ", 13f, MUTED, true), lp(18))
+    }
+
+    // вернулись с экрана «по фото»: перечитываем сохранённое
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == android.view.View.VISIBLE && subject.isNotEmpty()) {
+            subject = sp.getString("subj", subject) ?: subject
+            build()
         }
     }
 

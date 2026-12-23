@@ -139,8 +139,9 @@ class ScanActivity : Activity() {
             status.text = if (err != null) "ИИ не ответил (${err.message?.take(80)}), читаю на телефоне. Это до минуты…"
             else "Читаю на телефоне. Это до минуты…"
         }
-        val res = Ocr.scan(this, load(uri), !hwMode, false)
-        val known = subjectsList()
+        // короткие обрывки, сохранённые раньше, в подсказки не берём
+        val known = (Schedule.defaultSubjects + subjectsList().filter { Subjects.norm(it).length >= 5 }).distinct()
+        val res = Ocr.scan(this, load(uri), !hwMode, false, known)
         return if (hwMode) offlineHw(res, known) else offlineSchedule(res, known)
     }
 
@@ -172,7 +173,8 @@ class ScanActivity : Activity() {
             status.text = "Распознал дни: ${found.keys.sorted().joinToString(", ") { dayNames[it - 1] }}.$acc " +
                 (if (unc.isNotEmpty()) "Не уверен в: ${unc.take(4).joinToString(", ")}. Проверь. " else "") +
                 (if (skippedSat) "Субботу пропустил: её можно включить в настройках. " else "") +
-                "Листай дни сверху, потом «Сохранить»: сохранятся все дни."
+                "Листай дни сверху, потом «Сохранить»: сохранятся все дни." +
+                (if (conf >= 0) " Точнее читает ИИ: добавь бесплатный ключ в «Спросить ИИ»." else "")
         }
         val sel = choice.selectedItemPosition + 1
         return (found[sel] ?: Schedule.days[sel] ?: emptyList()).joinToString("\n") { it.ifEmpty { "-" } }
