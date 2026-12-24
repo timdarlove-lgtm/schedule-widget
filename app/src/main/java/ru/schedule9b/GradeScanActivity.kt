@@ -31,6 +31,8 @@ class GradeScanActivity : Activity() {
     private lateinit var weightIn: EditText
     private lateinit var preview: TextView
     private var photo: Uri? = null
+    private var raw = ""
+    private var note = ""
 
     private val MUTED = Color.parseColor("#98A2C0")
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -64,7 +66,7 @@ class GradeScanActivity : Activity() {
             startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 12)
         }, lp(8))
 
-        box.addView(tv("Вес оценки, если на фото его нет", 13f, MUTED), lp(16))
+        box.addView(tv("Баллы (вес) оценки, если на фото их нет", 13f, MUTED), lp(16))
         weightIn = EditText(this).apply {
             setText("1"); setTextColor(Color.WHITE)
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -72,7 +74,7 @@ class GradeScanActivity : Activity() {
         }
         box.addView(weightIn, lp(4))
 
-        box.addView(tv("Проверь. Одна строка на предмет: «Алгебра: 5 4 3». Вес можно указать так: 5(3).", 13f, MUTED), lp(16))
+        box.addView(tv("Проверь. Одна строка на предмет: «Алгебра: 5 4 3». Баллы указываются в скобках: 5(6).", 13f, MUTED), lp(16))
         input = EditText(this).apply {
             setTextColor(Color.WHITE); textSize = 16f; minLines = 6; gravity = Gravity.TOP
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -117,17 +119,26 @@ class GradeScanActivity : Activity() {
         thread {
             val res = runCatching {
                 val ai = Ai.config(this)
-                if (ai != null) runCatching { aiRead(ai, uri) }.getOrElse { offlineRead(uri) }
+                note = ""
+                raw = ""
+                if (ai != null) runCatching { aiRead(ai, uri) }.getOrElse {
+                    note = "ИИ не ответил (${it.message?.take(60)}), прочитал на телефоне. "
+                    offlineRead(uri)
+                }
                 else offlineRead(uri)
             }
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
                 val text = res.getOrNull().orEmpty()
                 if (text.isBlank()) {
-                    status.text = "Не нашёл оценок. Сними ровнее и крупнее или впиши вручную."
+                    // показываем, что прочиталось, чтобы было видно, в чём дело
+                    input.setText(raw)
+                    status.text = note + if (raw.isBlank()) "Текст на фото не прочитался. Сними ровнее и крупнее."
+                    else "Оценки не разобрал. Ниже то, что прочитано: поправь в вид «Алгебра: 5(6) 4(10)»."
+                    if (res.isFailure) status.text = "Ошибка: ${res.exceptionOrNull()?.message}"
                 } else {
                     input.setText(text)
-                    status.text = "Проверь строки, потом «Сохранить»."
+                    status.text = note + "Проверь предмет, оценки и баллы в скобках, потом «Сохранить»."
                     showPreview()
                 }
             }
@@ -140,7 +151,8 @@ class GradeScanActivity : Activity() {
         val r = Ai.call(
             ai, "Ты читаешь фото школьного дневника или электронного журнала. Верни ТОЛЬКО валидный JSON без пояснений.",
             "Верни JSON вида {\"items\":[{\"subject\":\"Алгебра\",\"grades\":[{\"v\":5,\"w\":1}]}]}. " +
-                "v это оценка от 2 до 5, w это вес оценки, если он виден на фото, иначе не пиши w. " +
+                "v это оценка от 2 до 5. w это баллы (вес) этой оценки: рядом с оценкой, в скобках, мелкой цифрой или в колонке «балл». " +
+                "Если баллов не видно, не пиши w. Если на странице один предмет, отнеси все оценки к нему. " +
                 "Средние и итоговые баллы не включай. Названия предметов по возможности из списка: ${known().joinToString(", ")}.",
             Ai.encode(this, uri)
         )
@@ -162,41 +174,28 @@ class GradeScanActivity : Activity() {
         return out.joinToString("\n")
     }
 
-    // Без ИИ: в каждой строке фото сначала название предмета, дальше оценки
+    // Без ИИ: читаем строки фото и разбираем «оценка + баллы»
     private fun offlineRead(uri: Uri): String {
         val names = known()
-        val res = Ocr.scan(this, Ocr.loadBitmap(this, uri, 2400), true, false, names)
-        val words = res.words.filter { it.conf >= 30 }
+        val res = Ocr.scan(this, Ocr.loadBitmap(this, uri, 2400), false, false, names)
+        val words = res.words.filter { it.conf >= 15 }
+        raw = ""
         if (words.isEmpty()) return ""
         val medH = Ocr.median(words.map { it.h.toFloat() }).let { if (it > 0f) it else 20f }
-        val found = LinkedHashMap<String, MutableList<String>>()
-        var last: String? = null
-        for (line in Ocr.groupLines(words, medH)) {
-            val tokens = line.text().split(Regex("\\s+")).filter { it.isNotEmpty() }
-            val namePart = tokens.takeWhile { t -> t.any { it.isLetter() } }
-            val subject = if (namePart.isEmpty()) null
-            else Subjects.match(Subjects.cleanLesson(namePart.joinToString(" ")), names)?.takeIf { it.score >= 0.62 }?.name
-            if (subject != null) last = subject
-            // строка без названия относится к предмету выше, только если в ней одни цифры
-            val target = subject ?: if (namePart.isEmpty()) last else null
-            if (target == null) continue
-            for (t in tokens.drop(namePart.size)) {
-                // «4,50» это средний балл, его пропускаем
-                if (t.contains('.') || t.contains(',') && t.length > 1 && t.last().isDigit()) continue
-                val digits = t.filter { it.isDigit() }
-                if (digits.isNotEmpty() && digits.length <= 6 && digits.all { it in '2'..'5' }) {
-                    digits.forEach { found.getOrPut(target) { ArrayList() }.add(it.toString()) }
-                }
-            }
+        val lines = Ocr.groupLines(words, medH).map { it.text() }
+        raw = lines.joinToString("\n")
+        val selected = getSharedPreferences("grades", Context.MODE_PRIVATE).getString("subj", null)
+        val found = GradeParser.parse(lines, names, selected ?: names.firstOrNull() ?: "Предмет")
+        return found.entries.joinToString("\n") { (subject, list) ->
+            "$subject: " + list.joinToString(" ") { (v, w) -> if (w > 0) "$v($w)" else "$v" }
         }
-        return found.entries.joinToString("\n") { "${it.key}: ${it.value.joinToString(" ")}" }
     }
 
     private fun fmt(w: Float) = if (w == w.toInt().toFloat()) w.toInt().toString() else w.toString()
 
     private fun parse(): Map<String, List<Pair<Int, Float>>> {
         val def = weightIn.text.toString().replace(',', '.').toFloatOrNull()?.takeIf { it > 0 } ?: 1f
-        val re = Regex("([2-5])(?:\\s*[(*×]\\s*(\\d+(?:[.,]\\d+)?)\\s*\\)?)?")
+        val re = Regex("(?<!\\d)([2-5])(?:\\s*[(*×/]\\s*(\\d+(?:[.,]\\d+)?)\\s*\\)?)?")
         val map = LinkedHashMap<String, MutableList<Pair<Int, Float>>>()
         for (line in input.text.toString().lines()) {
             val i = line.indexOf(':')
