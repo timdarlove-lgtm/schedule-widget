@@ -41,9 +41,13 @@ object Look {
     private val baseNames = listOf("Синий", "Чёрный", "Фиолетовый", "Зелёный")
     private val extra = listOf(
         "#5C1A2B" to "#1A080E", "#2C2F7A" to "#0E1030", "#0F6A6A" to "#051F20", "#8A4A12" to "#2A1505",
-        "#7A1F4F" to "#250A18", "#3C424F" to "#14171C", "#4A5A1E" to "#14190A", "#2F6FA8" to "#0E2236"
+        "#7A1F4F" to "#250A18", "#3C424F" to "#14171C", "#4A5A1E" to "#14190A", "#2F6FA8" to "#0E2236",
+        "#7A0C0C" to "#000000", "#0C0C7A" to "#000000", "#0C6B2E" to "#000000", "#6B0C6B" to "#000000", "#7A5A00" to "#000000",
+        "#FF5F6D" to "#4A1030", "#00B4DB" to "#062A3A", "#F7971E" to "#4A1E00", "#8E2DE2" to "#1A0436", "#11998E" to "#04241F"
     )
-    private val extraNames = listOf("Бордо", "Индиго", "Бирюза", "Оранжевый", "Малиновый", "Серый", "Олива", "Голубой")
+    private val extraNames = listOf("Бордо", "Индиго", "Бирюза", "Оранжевый", "Малиновый", "Серый", "Олива", "Голубой",
+        "Красный в чёрный", "Синий в чёрный", "Зелёный в чёрный", "Пурпур в чёрный", "Золото в чёрный",
+        "Коралл", "Лагуна", "Мёд", "Фиалка", "Изумрудная волна")
 
     val grads: List<Pair<Int, Int>> by lazy {
         base.map { Color.parseColor(it.first) to Color.parseColor(it.second) } +

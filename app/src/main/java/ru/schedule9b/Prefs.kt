@@ -14,6 +14,9 @@ class Prefs(context: Context) {
     var snow: Boolean
         get() = p.getBoolean("snow", true)
         set(v) = p.edit().putBoolean("snow", v).apply()
+    var decor: Int
+        get() = p.getInt("decor", 0)
+        set(v) = p.edit().putInt("decor", v).apply()
     var theme: Int
         get() = p.getInt("theme", 0)
         set(v) = p.edit().putInt("theme", v).apply()

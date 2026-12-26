@@ -104,6 +104,7 @@ class MainActivity : Activity() {
         }
         head.addView(progTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6))
             .apply { topMargin = dp(14) })
+        Decor.drawable(this)?.let { head.clipToOutline = true; head.foreground = it }
         col.addView(head)
         val btnRow = LinearLayout(this)
         btnRow.addView(IconLabel(this, "ai", "Спросить ИИ", 14f, SOFT).apply {
@@ -360,6 +361,25 @@ class MainActivity : Activity() {
             }
         }
         tiles(0, Themes.list.size)
+        look.addView(tv("Украшение виджета и шапки", 16f, Color.WHITE), full(16))
+        for (r in Decor.names.indices step 2) {
+            val row = LinearLayout(this)
+            for (i in r until minOf(r + 2, Decor.names.size)) {
+                row.addView(tv(Decor.names[i], 14f, Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(12), dp(8), dp(12))
+                    background = shape(CHIP, 14).apply { setStroke(dp(if (p.decor == i) 3 else 1), if (p.decor == i) YEL else MUTED) }
+                    setOnClickListener {
+                        p.decor = i
+                        ScheduleWidget.refresh(context)
+                        dialog.dismiss()
+                        this@MainActivity.intent.putExtra("settings", true)
+                        recreate()
+                    }
+                }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(8) })
+            }
+            look.addView(row, full(8))
+        }
         look.addView(tv("Цвет виджета", 16f, Color.WHITE), full(16))
         val colors = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun drawColors() {

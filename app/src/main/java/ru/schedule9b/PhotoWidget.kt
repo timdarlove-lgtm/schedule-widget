@@ -116,7 +116,10 @@ class PhotoWidget : AppWidgetProvider() {
                 if (idx > 4 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S)
                     rv.setColorStateList(R.id.fx, "setIndeterminateTintList", android.content.res.ColorStateList.valueOf(Cfg.fx(c)))
             }
-            rv.setImageViewBitmap(R.id.bg, background(c, w, h, Cfg.radius(c) * d * scale, max(2f, 1.5f * d * scale), pal))
+            val radius = Cfg.radius(c) * d * scale
+            val bg = background(c, w, h, radius, max(2f, 1.5f * d * scale), pal)
+            Decor.draw(c, bg, radius)
+            rv.setImageViewBitmap(R.id.bg, bg)
 
             fun txt(id: Int, s: String, sp: Float, color: Int) {
                 rv.setTextViewText(id, s)
