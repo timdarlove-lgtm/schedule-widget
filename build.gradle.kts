@@ -13,3 +13,10 @@ if (run != null) {
     text = text.replace(Regex("versionName\\s*=\\s*\"[^\"]*\""), "versionName = \"2.$run\"")
     f.writeText(text)
 }
+
+// Адрес репозитория подставляется сам при сборке на GitHub, вписывать его в приложении не нужно.
+System.getenv("GITHUB_REPOSITORY")?.let { repo ->
+    file("app/src/main/res/values/repo.xml").writeText(
+        "<resources><string name=\"update_repo\" translatable=\"false\">$repo</string></resources>\n"
+    )
+}

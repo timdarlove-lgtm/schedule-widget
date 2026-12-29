@@ -159,6 +159,9 @@ object Look {
             }
         }
 
+        // На каникулах уроки не показываем
+        if (st.kicker == "Каникулы") return WState(st.kicker, st.subj, st.title, "", "", ups)
+
         // Уроки закончились или выходной: показываем следующий учебный день
         val nd = if (dow > Schedule.lastDay) Schedule.nextDayWith(0) else Schedule.nextDayWith(dow)
         if (nd > 0) addDay(nd, 0, true)

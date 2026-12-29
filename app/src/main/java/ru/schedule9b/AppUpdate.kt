@@ -29,7 +29,8 @@ object AppUpdate {
 
     private fun sp(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    fun repo(c: Context): String = sp(c).getString("repo", "") ?: ""
+    fun repo(c: Context): String =
+        (sp(c).getString("repo", "") ?: "").ifEmpty { c.getString(R.string.update_repo) }
 
     fun versionName(c: Context): String =
         runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull() ?: "?"

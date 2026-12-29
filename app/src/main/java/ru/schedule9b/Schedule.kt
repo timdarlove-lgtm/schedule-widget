@@ -125,6 +125,19 @@ object Schedule {
     private fun nextText(d: Int) = if (d > 0) "Дальше: " + first(d) else ""
 
     fun compute(now: LocalDateTime): State {
+        val today = now.toLocalDate()
+        val holiday = Holidays.at(today)
+        if (holiday != null) {
+            return State("Каникулы", holiday.name, Holidays.back(holiday), null, today.plusDays(1).atTime(0, 1))
+        }
+        val st = lessons(now)
+        val soon = Holidays.at(today.plusDays(1))
+        return if (soon != null && st.countdownTo == null)
+            State(st.kicker, st.title, "Завтра начинаются каникулы", null, st.changeAt)
+        else st
+    }
+
+    private fun lessons(now: LocalDateTime): State {
         val dow = now.dayOfWeek.value
         val date = now.toLocalDate()
         fun at(min: Int) = date.atTime(min / 60, min % 60)
