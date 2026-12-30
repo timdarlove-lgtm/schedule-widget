@@ -460,6 +460,7 @@ class MainActivity : Activity() {
         }
         drawArts()
         look.addView(arts, full(8))
+        toggle(look, "Прозрачная панель с уроками (видно анимацию)", p.clearPanel) { p.clearPanel = it }
 
         val about = card("ПРИЛОЖЕНИЕ")
         about.addView(tv("Версия ${AppUpdate.versionName(this)}", 14f, MUTED), full(10))

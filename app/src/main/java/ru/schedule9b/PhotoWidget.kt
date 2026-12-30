@@ -112,6 +112,7 @@ class PhotoWidget : AppWidgetProvider() {
             else when (Cfg.particles(c)) { 1 -> layouts[5]; 2 -> layouts[6]; 3 -> layouts[7]; else -> layouts[0] }
             val rv = RemoteViews(c.packageName, layout)
             // цветок и глаз из символов, отключается в настройках
+            rv.setInt(R.id.panel, "setBackgroundResource", if (prefs.clearPanel) 0 else R.drawable.photo_panel)
             // на виджете только то, что выбрано: цветок или глаз
             fun show(stub: Int, view: Int, on: Boolean) {
                 val vis = if (on) android.view.View.VISIBLE else android.view.View.GONE

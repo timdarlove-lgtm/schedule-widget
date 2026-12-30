@@ -43,6 +43,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_margin="10dp"
+        android:id="@+id/card"
         android:background="@drawable/card"
         android:gravity="center_vertical"
         android:orientation="vertical"

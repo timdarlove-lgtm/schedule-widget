@@ -18,6 +18,9 @@ class Prefs(context: Context) {
     var art: Int
         get() = p.getInt("artMode", 1)
         set(v) = p.edit().putInt("artMode", v).apply()
+    var clearPanel: Boolean
+        get() = p.getBoolean("clearPanel", false)
+        set(v) = p.edit().putBoolean("clearPanel", v).apply()
     var decor: Int
         get() = p.getInt("decor", 0)
         set(v) = p.edit().putInt("decor", v).apply()

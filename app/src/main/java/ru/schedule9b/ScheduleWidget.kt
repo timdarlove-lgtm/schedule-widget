@@ -68,6 +68,7 @@ class ScheduleWidget : AppWidgetProvider() {
             // Падающие частицы темы: покадровая анимация крутится прямо в лаунчере
             // частицы подгружаются только если включены (иначе лаунчер не тратит память)
             // цветок и глаз из символов, отключается в настройках
+            rv.setInt(R.id.card, "setBackgroundResource", if (prefs.clearPanel) 0 else R.drawable.card)
             // на виджете только то, что выбрано: цветок или глаз
             fun show(stub: Int, view: Int, on: Boolean) {
                 val vis = if (on) View.VISIBLE else View.GONE
