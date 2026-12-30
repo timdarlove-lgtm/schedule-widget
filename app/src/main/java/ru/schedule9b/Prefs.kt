@@ -14,6 +14,10 @@ class Prefs(context: Context) {
     var snow: Boolean
         get() = p.getBoolean("snow", true)
         set(v) = p.edit().putBoolean("snow", v).apply()
+    /** Что на виджете: 0 — ничего, 1 — цветок, 2 — глаз. */
+    var art: Int
+        get() = p.getInt("artMode", 1)
+        set(v) = p.edit().putInt("artMode", v).apply()
     var decor: Int
         get() = p.getInt("decor", 0)
         set(v) = p.edit().putInt("decor", v).apply()

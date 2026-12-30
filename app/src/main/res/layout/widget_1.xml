@@ -20,6 +20,25 @@
         android:visibility="gone" />
 
 
+    <ViewStub
+        android:id="@+id/flowerstub"
+        android:layout_width="130dp"
+        android:layout_height="130dp"
+        android:layout_gravity="end|center_vertical"
+        android:layout="@layout/art_flower"
+        android:inflatedId="@+id/art_flower"
+        android:visibility="gone" />
+
+    <ViewStub
+        android:id="@+id/eyestub"
+        android:layout_width="130dp"
+        android:layout_height="130dp"
+        android:layout_gravity="end|center_vertical"
+        android:layout="@layout/art_eye"
+        android:inflatedId="@+id/art_eye"
+        android:visibility="gone" />
+
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"

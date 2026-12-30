@@ -67,6 +67,15 @@ class ScheduleWidget : AppWidgetProvider() {
             rv.setImageViewBitmap(R.id.bg, Look.render(c, w, h, Cfg.radius(c) * d * scale, max(2f, 1.5f * d * scale), pal))
             // Падающие частицы темы: покадровая анимация крутится прямо в лаунчере
             // частицы подгружаются только если включены (иначе лаунчер не тратит память)
+            // цветок и глаз из символов, отключается в настройках
+            // на виджете только то, что выбрано: цветок или глаз
+            fun show(stub: Int, view: Int, on: Boolean) {
+                val vis = if (on) View.VISIBLE else View.GONE
+                rv.setViewVisibility(stub, vis)
+                rv.setViewVisibility(view, vis)
+            }
+            show(R.id.flowerstub, R.id.art_flower, prefs.art == 1)
+            show(R.id.eyestub, R.id.art_eye, prefs.art == 2)
             if (prefs.snow) {
                 rv.setViewVisibility(R.id.fxstub, View.VISIBLE)
                 if (idx > 4 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)

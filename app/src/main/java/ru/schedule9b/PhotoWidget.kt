@@ -111,6 +111,15 @@ class PhotoWidget : AppWidgetProvider() {
             val layout = if (idx <= 4) layouts[idx]
             else when (Cfg.particles(c)) { 1 -> layouts[5]; 2 -> layouts[6]; 3 -> layouts[7]; else -> layouts[0] }
             val rv = RemoteViews(c.packageName, layout)
+            // цветок и глаз из символов, отключается в настройках
+            // на виджете только то, что выбрано: цветок или глаз
+            fun show(stub: Int, view: Int, on: Boolean) {
+                val vis = if (on) android.view.View.VISIBLE else android.view.View.GONE
+                rv.setViewVisibility(stub, vis)
+                rv.setViewVisibility(view, vis)
+            }
+            show(R.id.flowerstub, R.id.art_flower, prefs.art == 1)
+            show(R.id.eyestub, R.id.art_eye, prefs.art == 2)
             if (prefs.snow) {
                 rv.setViewVisibility(R.id.fxstub, View.VISIBLE)
                 if (idx > 4 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S)

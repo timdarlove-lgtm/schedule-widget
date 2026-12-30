@@ -445,6 +445,21 @@ class MainActivity : Activity() {
         drawSizes()
         look.addView(sizes, full(8))
         toggle(look, "Эффекты (снег и т. п.)", p.snow) { p.snow = it }
+        look.addView(tv("Анимация на виджете", 16f, Color.WHITE), full(16))
+        val arts = LinearLayout(this)
+        fun drawArts() {
+            arts.removeAllViews()
+            listOf("Цветок" to 1, "Глаз" to 2, "Выключить" to 0).forEach { (name, v) ->
+                arts.addView(tv(name, 14f, if (p.art == v) CARD else Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    background = shape(if (p.art == v) Color.WHITE else CHIP, 12)
+                    setPadding(0, dp(10), 0, dp(10))
+                    setOnClickListener { p.art = v; drawArts(); changed() }
+                }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
+            }
+        }
+        drawArts()
+        look.addView(arts, full(8))
 
         val about = card("ПРИЛОЖЕНИЕ")
         about.addView(tv("Версия ${AppUpdate.versionName(this)}", 14f, MUTED), full(10))

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animation-list xmlns:android="http://schemas.android.com/apk/res/android" android:oneshot="false">
+    <item android:drawable="@drawable/art_00" android:duration="200" />
+    <item android:drawable="@drawable/art_01" android:duration="200" />
+    <item android:drawable="@drawable/art_02" android:duration="200" />
+    <item android:drawable="@drawable/art_03" android:duration="200" />
+    <item android:drawable="@drawable/art_04" android:duration="200" />
+    <item android:drawable="@drawable/art_05" android:duration="200" />
+    <item android:drawable="@drawable/art_06" android:duration="200" />
+    <item android:drawable="@drawable/art_07" android:duration="200" />
+    <item android:drawable="@drawable/art_08" android:duration="200" />
+    <item android:drawable="@drawable/art_09" android:duration="200" />
+    <item android:drawable="@drawable/art_10" android:duration="200" />
+    <item android:drawable="@drawable/art_11" android:duration="200" />
+    <item android:drawable="@drawable/art_12" android:duration="200" />
+    <item android:drawable="@drawable/art_13" android:duration="200" />
+    <item android:drawable="@drawable/art_14" android:duration="200" />
+    <item android:drawable="@drawable/art_15" android:duration="200" />
+    <item android:drawable="@drawable/art_16" android:duration="200" />
+    <item android:drawable="@drawable/art_17" android:duration="200" />
+    <item android:drawable="@drawable/art_18" android:duration="200" />
+    <item android:drawable="@drawable/art_19" android:duration="200" />
+    <item android:drawable="@drawable/art_20" android:duration="200" />
+    <item android:drawable="@drawable/art_21" android:duration="200" />
+    <item android:drawable="@drawable/art_22" android:duration="200" />
+    <item android:drawable="@drawable/art_23" android:duration="200" />
+    <item android:drawable="@drawable/art_24" android:duration="200" />
+</animation-list>
